@@ -189,11 +189,12 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void setTheme(boolean isDark) {
+        public void setTheme(boolean isDark, boolean isAmoled) {
             runOnUiThread(() -> {
                 applySystemBarTheme(isDark);
                 if (webView != null) {
-                    webView.setBackgroundColor(Color.parseColor(isDark ? "#0E0E14" : "#FAF7FF"));
+                    String bg = isAmoled ? "#000000" : (isDark ? "#0E0E14" : "#FAF7FF");
+                    webView.setBackgroundColor(Color.parseColor(bg));
                 }
             });
         }
