@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "1.2.2",
-  "notes": "Closer bottom dock to gesture pill, single-line +0 dB badge, touch-draggable navbar & horizontal swipe-across spring",
+  "versionCode": 6,
+  "versionName": "1.2.3",
+  "notes": "Remove Dialogue Boost, expand Channel Balance to -10 to +10 dB, optimize DynamicsProcessing",
   "apkUrl": "https://soundpulse-updates.vercel.app/SoundPulse.apk"
 }
