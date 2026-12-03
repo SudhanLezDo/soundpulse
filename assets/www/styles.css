@@ -170,6 +170,9 @@ html, body {
     filter 200ms var(--spring-default-effects);
   will-change: transform, filter;
 }
+.pages-track.dragging {
+  transition: filter 200ms var(--spring-default-effects);
+}
 .pages-track.power-blurred {
   filter: blur(12px) saturate(0.8);
   pointer-events: none;
@@ -334,7 +337,7 @@ html, body {
 
 .card-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
@@ -427,13 +430,16 @@ html, body {
 }
 
 .boost-badge {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 800;
   padding: 6px 12px;
   border-radius: var(--radius-full);
   background: var(--primary-container);
   color: var(--on-primary-container);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1;
 }
 
 .setting-row, .setting-row-no-pad {
@@ -580,10 +586,10 @@ html, body {
 }
 .icon-btn-sm:active, .icon-btn-sm.is-pressed { transform: scale(0.86); }
 
-/* PricePulse-style Floating M3 Expressive Navigation Bar + Detached Power Button */
+/* PricePulse-style Floating M3 Expressive Navigation Bar */
 .bottom-dock-wrap {
   position: absolute;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   left: 16px;
   right: 16px;
   display: flex;
