@@ -764,3 +764,54 @@ html, body {
 .mb-14 { margin-bottom: 14px; }
 .mb-16 { margin-bottom: 16px; }
 .mt-14 { margin-top: 14px; }
+
+/* Tablet & Large Screen Optimization (M3 Expressive Medium/Expanded) */
+@media (min-width: 720px) {
+  .app-header {
+    width: 100%;
+    max-width: 840px;
+    margin: 0 auto;
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  .view {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  .view > * {
+    max-width: 800px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  #gainControlsWrap {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+
+  #gainControlsWrap .info-note {
+    grid-column: 1 / -1;
+  }
+
+  .bottom-dock-wrap {
+    left: 50%;
+    right: auto;
+    width: 100%;
+    max-width: 440px;
+    transform: translateX(-50%);
+  }
+
+  .sheet-backdrop {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .bottom-sheet {
+    max-width: 500px;
+    border-radius: var(--radius-xl);
+  }
+}
