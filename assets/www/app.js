@@ -155,7 +155,9 @@
       $('balanceLabel').textContent = `R +${diff.toFixed(1)} dB`;
     }
 
-    $('powerBtn').classList.toggle('active', state.isHeadphone && state.enabled);
+    $('headerPowerBtn').classList.toggle('active', state.enabled);
+    $('pagesTrack').classList.toggle('power-blurred', !state.enabled);
+    $('powerOverlay').classList.toggle('hidden', state.enabled);
 
     document.querySelectorAll('#boostChips .chip').forEach((c) => {
       c.classList.toggle('active', Number(c.dataset.boost) === Number(state.boostDb));
@@ -294,9 +296,13 @@
     pushToNative();
   });
 
-  $('powerBtn').addEventListener('click', () => {
-    if (!state.isHeadphone) return;
+  $('headerPowerBtn').addEventListener('click', () => {
     state.enabled = !state.enabled;
+    pushToNative();
+  });
+
+  $('centerPowerBtn').addEventListener('click', () => {
+    state.enabled = true;
     pushToNative();
   });
 
@@ -438,7 +444,7 @@
   }
 
   document.addEventListener('pointerdown', (e) => {
-    const btn = e.target.closest('.btn, .chip, .nav-item, .nav-power-btn, .calib-hero-btn, .icon-btn-sm, .m3-select-btn');
+    const btn = e.target.closest('.btn, .chip, .nav-item, .header-power-btn, .center-power-btn, .calib-hero-btn, .icon-btn-sm, .m3-select-btn');
     if (!btn) return;
     btn.classList.add('is-pressed');
     clearTimeout(btn.__pt);
