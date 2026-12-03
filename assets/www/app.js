@@ -79,6 +79,79 @@
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
+  // Draggable Bottom Navbar (finger scrub switches tabs smoothly)
+  const bottomNav = document.querySelector('.bottom-nav');
+  if (bottomNav) {
+    let navDragging = false;
+    const pickTabAtX = (clientX) => {
+      const rect = bottomNav.getBoundingClientRect();
+      const rel = Math.max(0, Math.min(0.999, (clientX - rect.left) / rect.width));
+      const idx = Math.floor(rel * TABS.length);
+      if (TABS[idx] && TABS[idx] !== activeTab) {
+        switchTab(TABS[idx]);
+      }
+    };
+    bottomNav.addEventListener('pointerdown', (e) => {
+      navDragging = true;
+      pickTabAtX(e.clientX);
+    }, { passive: true });
+    bottomNav.addEventListener('pointermove', (e) => {
+      if (!navDragging) return;
+      pickTabAtX(e.clientX);
+    }, { passive: true });
+    const stopNavDrag = () => { navDragging = false; };
+    bottomNav.addEventListener('pointerup', stopNavDrag, { passive: true });
+    bottomNav.addEventListener('pointercancel', stopNavDrag, { passive: true });
+  }
+
+  // Whole-App Overscroll Spring Bounce (top & bottom on every tab)
+  document.querySelectorAll('.view').forEach((viewEl) => {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'view-inner-bounce';
+    while (viewEl.firstChild) wrapper.appendChild(viewEl.firstChild);
+    viewEl.appendChild(wrapper);
+
+    let osStartY = 0;
+    let osActive = false;
+
+    viewEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      if (e.target && e.target.closest && e.target.closest('input[type="range"]')) return;
+      osStartY = e.touches[0].clientY;
+      osActive = false;
+      wrapper.classList.add('os-bouncing');
+    }, { passive: true });
+
+    viewEl.addEventListener('touchmove', (e) => {
+      if (!e.touches.length) return;
+      if (e.target && e.target.closest && e.target.closest('input[type="range"]')) return;
+      const dy = e.touches[0].clientY - osStartY;
+      const st = viewEl.scrollTop;
+      const atTop = st <= 0 && dy > 0;
+      const atBottom = st + viewEl.clientHeight >= viewEl.scrollHeight - 1 && dy < 0;
+
+      if (atTop || atBottom) {
+        osActive = true;
+        const dir = atTop ? 1 : -1;
+        const damped = Math.round(Math.pow(Math.abs(dy), 0.72) * 0.65) * dir;
+        const clamped = Math.max(-60, Math.min(60, damped));
+        wrapper.style.transform = `translate3d(0, ${clamped}px, 0)`;
+      } else if (osActive) {
+        osActive = false;
+        wrapper.classList.remove('os-bouncing');
+        wrapper.style.transform = '';
+      }
+    }, { passive: true });
+
+    const springBack = () => {
+      osActive = false;
+      wrapper.classList.remove('os-bouncing');
+      wrapper.style.transform = '';
+    };
+    viewEl.addEventListener('touchend', springBack, { passive: true });
+    viewEl.addEventListener('touchcancel', springBack, { passive: true });
+  });
+
   // Theme Dropdown Open/Exit Animation
   function closeAllMenus() {
     document.querySelectorAll('.m3-select').forEach((el) => {
