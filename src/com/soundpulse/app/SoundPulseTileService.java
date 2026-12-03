@@ -29,11 +29,9 @@ public class SoundPulseTileService extends TileService {
             snap.key,
             snap.name,
             nextEnabled,
-            (float) prof.optDouble("leftDb", 0.0),
-            (float) prof.optDouble("rightDb", 0.0),
+            (float) prof.optDouble("balanceDb", 0.0),
             (float) prof.optDouble("boostDb", 0.0),
-            (float) prof.optDouble("leftClarityDb", 0.0),
-            (float) prof.optDouble("rightClarityDb", 0.0),
+            prof.optInt("dialogueLevel", 0),
             prof.optBoolean("limiter", true),
             prof.optString("preset", "")
         );
