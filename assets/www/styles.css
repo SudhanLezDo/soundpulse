@@ -216,7 +216,17 @@ html, body {
   width: 33.333333%;
   height: 100%;
   overflow-y: auto;
+  overscroll-behavior: none;
   padding: 6px 16px calc(108px + env(safe-area-inset-bottom, 0px));
+}
+
+.view-inner-bounce {
+  transition: transform 0.42s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  will-change: transform;
+}
+
+.view-inner-bounce.os-bouncing {
+  transition: none;
 }
 
 .device-banner {
@@ -566,6 +576,9 @@ html, body {
   background: var(--bg-glass);
   backdrop-filter: blur(28px) saturate(185%);
   -webkit-backdrop-filter: blur(28px) saturate(185%);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   border: 1px solid var(--outline-strong);
   box-shadow: var(--shadow-dock);
   display: flex;
