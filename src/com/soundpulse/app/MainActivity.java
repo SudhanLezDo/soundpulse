@@ -286,6 +286,63 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public int getAppVersionCode() {
+            try {
+                return (int) getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode();
+            } catch (Exception e) {
+                return 3;
+            }
+        }
+
+        @JavascriptInterface
+        public void downloadAndInstallUpdate(final String apkUrl) {
+            new Thread(() -> {
+                try {
+                    java.net.URL u = new java.net.URL(apkUrl);
+                    java.net.HttpURLConnection conn = (java.net.HttpURLConnection) u.openConnection();
+                    conn.setInstanceFollowRedirects(true);
+                    conn.setConnectTimeout(12000);
+                    conn.setReadTimeout(25000);
+                    int total = conn.getContentLength();
+                    java.io.File outFile = new java.io.File(getCacheDir(), "SoundPulse-update.apk");
+                    try (java.io.InputStream is = conn.getInputStream();
+                         java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
+                        byte[] buf = new byte[8192];
+                        int read;
+                        long downloaded = 0;
+                        int lastPct = -1;
+                        while ((read = is.read(buf)) != -1) {
+                            fos.write(buf, 0, read);
+                            downloaded += read;
+                            if (total > 0) {
+                                int pct = (int) ((downloaded * 100) / total);
+                                if (pct != lastPct && (pct % 10 == 0 || pct == 100)) {
+                                    lastPct = pct;
+                                    final int p = pct;
+                                    webView.post(() -> webView.evaluateJavascript(
+                                        "if (window.__onUpdateProgress) window.__onUpdateProgress(" + p + ");", null
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                    runOnUiThread(() -> {
+                        android.net.Uri apkUri = android.net.Uri.parse("content://com.soundpulse.app.apkprovider/update.apk");
+                        Intent install = new Intent(Intent.ACTION_VIEW);
+                        install.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                        install.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(install);
+                        webView.evaluateJavascript("if (window.__onUpdateReady) window.__onUpdateReady();", null);
+                    });
+                } catch (Exception e) {
+                    webView.post(() -> webView.evaluateJavascript(
+                        "if (window.__onUpdateError) window.__onUpdateError();", null
+                    ));
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
         public void startCalibrationTone(final String mode) {
             calibToneMode = mode != null ? mode : "voice";
             if (calibTonePlaying) return;
