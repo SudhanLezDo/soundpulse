@@ -123,8 +123,6 @@
   }
 
   function syncUI(statusObj) {
-    $('leftSlider').value = state.leftDb;
-    $('rightSlider').value = state.rightDb;
     $('boostSlider').value = state.boostDb;
     $('leftClaritySlider').value = state.leftClarityDb;
     $('rightClaritySlider').value = state.rightClarityDb;
@@ -133,26 +131,22 @@
     const diff = state.rightDb - state.leftDb;
     $('balanceSlider').value = Math.max(-100, Math.min(100, Math.round((diff / 24) * 100)));
 
-    $('leftDbVal').textContent = `${state.leftDb >= 0 ? '+' : ''}${state.leftDb.toFixed(1)} dB`;
-    $('rightDbVal').textContent = `${state.rightDb >= 0 ? '+' : ''}${state.rightDb.toFixed(1)} dB`;
-    $('leftGainChip').textContent = $('leftDbVal').textContent;
-    $('rightGainChip').textContent = $('rightDbVal').textContent;
     $('boostDbVal').textContent = `+${state.boostDb} dB`;
     $('leftClarityDbVal').textContent = `+${state.leftClarityDb.toFixed(1)} dB`;
     $('rightClarityDbVal').textContent = `+${state.rightClarityDb.toFixed(1)} dB`;
 
-    $('calibLeftVal').textContent = $('leftDbVal').textContent;
-    $('calibRightVal').textContent = $('rightDbVal').textContent;
+    $('calibLeftVal').textContent = `${state.leftDb >= 0 ? '+' : ''}${state.leftDb.toFixed(1)} dB`;
+    $('calibRightVal').textContent = `${state.rightDb >= 0 ? '+' : ''}${state.rightDb.toFixed(1)} dB`;
     $('calibClarityVal').textContent = `L+${state.leftClarityDb.toFixed(1)} / R+${state.rightClarityDb.toFixed(1)}`;
     const pctPos = Math.max(8, Math.min(92, 50 + (diff / 24) * 42));
     $('calibCenterDot').style.left = `${pctPos}%`;
 
     if (Math.abs(diff) < 0.25) {
-      $('balanceLabel').textContent = 'Center';
+      $('balanceLabel').textContent = 'Balanced · Center';
     } else if (diff < 0) {
-      $('balanceLabel').textContent = `L +${Math.abs(diff).toFixed(1)} dB`;
+      $('balanceLabel').textContent = `Shifted Left (+${Math.abs(diff).toFixed(1)} dB)`;
     } else {
-      $('balanceLabel').textContent = `R +${diff.toFixed(1)} dB`;
+      $('balanceLabel').textContent = `Shifted Right (+${diff.toFixed(1)} dB)`;
     }
 
     $('headerPowerBtn').classList.toggle('active', state.enabled);
@@ -268,8 +262,6 @@
     pushToNative();
   });
 
-  $('leftSlider').addEventListener('input', (e) => { state.preset = ''; state.leftDb = Number(e.target.value); pushToNative(); });
-  $('rightSlider').addEventListener('input', (e) => { state.preset = ''; state.rightDb = Number(e.target.value); pushToNative(); });
   $('leftClaritySlider').addEventListener('input', (e) => { state.preset = ''; state.leftClarityDb = Number(e.target.value); pushToNative(); });
   $('rightClaritySlider').addEventListener('input', (e) => { state.preset = ''; state.rightClarityDb = Number(e.target.value); pushToNative(); });
   $('boostSlider').addEventListener('input', (e) => { state.preset = ''; state.boostDb = Number(e.target.value); pushToNative(); });
