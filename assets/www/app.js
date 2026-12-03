@@ -2,8 +2,8 @@
   const $ = (id) => document.getElementById(id);
   const THEME_KEY = 'soundpulse_theme_v1';
   const UPDATE_URL = 'https://soundpulse-updates.vercel.app/version.json';
-  const APP_VERSION_CODE = 4;
-  const APP_VERSION_NAME = '1.2.1';
+  const APP_VERSION_CODE = 5;
+  const APP_VERSION_NAME = '1.2.2';
   const DIALOGUE_LABELS = ['Off', 'Low', 'Medium', 'High'];
 
   const state = {
@@ -81,7 +81,7 @@
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  // Draggable Bottom Navbar
+  // Draggable Bottom Navbar (reliable touch + mouse finger scrubbing)
   const bottomNav = document.querySelector('.bottom-nav');
   if (bottomNav) {
     let navDragging = false;
@@ -91,11 +91,82 @@
       const idx = Math.floor(rel * TABS.length);
       if (TABS[idx] && TABS[idx] !== activeTab) switchTab(TABS[idx]);
     };
-    bottomNav.addEventListener('pointerdown', (e) => { navDragging = true; pickTabAtX(e.clientX); }, { passive: true });
-    bottomNav.addEventListener('pointermove', (e) => { if (navDragging) pickTabAtX(e.clientX); }, { passive: true });
-    const stopNavDrag = () => { navDragging = false; };
-    bottomNav.addEventListener('pointerup', stopNavDrag, { passive: true });
-    bottomNav.addEventListener('pointercancel', stopNavDrag, { passive: true });
+    bottomNav.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      navDragging = true;
+      pickTabAtX(e.touches[0].clientX);
+    }, { passive: true });
+    bottomNav.addEventListener('touchmove', (e) => {
+      if (!navDragging || !e.touches.length) return;
+      pickTabAtX(e.touches[0].clientX);
+    }, { passive: true });
+    bottomNav.addEventListener('touchend', () => { navDragging = false; }, { passive: true });
+    bottomNav.addEventListener('touchcancel', () => { navDragging = false; }, { passive: true });
+    bottomNav.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') { navDragging = true; pickTabAtX(e.clientX); } });
+    window.addEventListener('pointermove', (e) => { if (navDragging && e.pointerType !== 'touch') pickTabAtX(e.clientX); });
+    window.addEventListener('pointerup', () => { navDragging = false; });
+  }
+
+  // Horizontal Swipe-Across Between Tabs with Edge Spring Overscroll
+  const appMainEl = $('appMain');
+  const pagesTrackEl = $('pagesTrack');
+  if (appMainEl && pagesTrackEl) {
+    let swStartX = 0;
+    let swStartY = 0;
+    let swMode = null; // null | 'h' | 'v'
+    let swDeltaX = 0;
+
+    appMainEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1 || !state.enabled) return;
+      if (e.target && e.target.closest && e.target.closest('input[type="range"], .chip-row')) return;
+      swStartX = e.touches[0].clientX;
+      swStartY = e.touches[0].clientY;
+      swMode = null;
+      swDeltaX = 0;
+    }, { passive: true });
+
+    appMainEl.addEventListener('touchmove', (e) => {
+      if (!e.touches.length || !state.enabled) return;
+      if (e.target && e.target.closest && e.target.closest('input[type="range"], .chip-row')) return;
+      const dx = e.touches[0].clientX - swStartX;
+      const dy = e.touches[0].clientY - swStartY;
+      if (swMode === null) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        swMode = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'h' : 'v';
+        if (swMode === 'h') pagesTrackEl.classList.add('dragging');
+      }
+      if (swMode !== 'h') return;
+
+      const idx = TABS.indexOf(activeTab);
+      const w = appMainEl.clientWidth || 360;
+      let effectiveDx = dx;
+      // Rubber-band damping at outer edges (left of Balance, right of Settings)
+      if ((idx === 0 && dx > 0) || (idx === TABS.length - 1 && dx < 0)) {
+        effectiveDx = Math.sign(dx) * Math.round(Math.pow(Math.abs(dx), 0.68) * 0.9);
+      }
+      swDeltaX = effectiveDx;
+      const basePx = -idx * w;
+      pagesTrackEl.style.transform = `translate3d(${basePx + effectiveDx}px, 0, 0)`;
+    }, { passive: true });
+
+    const finishSwipe = () => {
+      if (swMode !== 'h') { swMode = null; return; }
+      pagesTrackEl.classList.remove('dragging');
+      const idx = TABS.indexOf(activeTab);
+      const w = appMainEl.clientWidth || 360;
+      const threshold = Math.min(72, w * 0.18);
+      if (swDeltaX < -threshold && idx < TABS.length - 1) {
+        switchTab(TABS[idx + 1]);
+      } else if (swDeltaX > threshold && idx > 0) {
+        switchTab(TABS[idx - 1]);
+      } else {
+        switchTab(TABS[idx]);
+      }
+      swMode = null;
+      swDeltaX = 0;
+    };
+    appMainEl.addEventListener('touchend', finishSwipe, { passive: true });
+    appMainEl.addEventListener('touchcancel', finishSwipe, { passive: true });
   }
 
   // Whole-App Overscroll Spring Bounce
