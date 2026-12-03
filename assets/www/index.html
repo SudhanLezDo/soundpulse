@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>SoundPulse — Balance &amp; Boost</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <img src="./logo.png" alt="SoundPulse" class="brand-logo-img" />
+        </div>
+        <div>
+          <h1 class="brand-title">SoundPulse</h1>
+          <span class="status-pill hidden" id="engineStatusPill">Active</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-tonal btn-sm" id="openProfilesBtn">Profiles</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="resetAllBtn">Reset</button>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- Active Output Device Banner -->
+      <div class="device-banner mb-14" id="deviceBanner">
+        <div class="device-banner-left">
+          <span class="device-icon" id="deviceIcon">🎧</span>
+          <div>
+            <div class="device-name" id="deviceName">No Headphones Connected</div>
+            <div class="device-sub" id="deviceSub">Connect wired, USB, or Bluetooth headphones to start</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="headphoneControlsWrap">
+        <!-- Guided Center-Lock Calibration Hero CTA -->
+        <button type="button" class="calib-hero-btn mb-16" id="openCalibBtn">
+          <div>
+            <div class="calib-hero-title">🎯 Calibrate Center Voice</div>
+            <div class="calib-hero-sub">15-sec guided test to center vocals &amp; boost left clarity</div>
+          </div>
+          <span class="calib-hero-pill">Start</span>
+        </button>
+
+        <!-- Quick Presets -->
+        <div class="section-label">Quick Presets</div>
+        <div class="chip-row mb-16" id="presetChips">
+          <button type="button" class="chip active" data-preset="balanced">Balanced</button>
+          <button type="button" class="chip" data-preset="right-trim">Right −3 dB</button>
+          <button type="button" class="chip" data-preset="left-clarity">Left Clarity</button>
+          <button type="button" class="chip" data-preset="loud">Loud +10 dB</button>
+          <button type="button" class="chip" data-preset="max">Max +15 dB</button>
+        </div>
+
+        <!-- Channel Balance Card -->
+        <section class="card mb-16">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Channel Balance</h2>
+              <p class="card-sub">Lower Right or tune Left/Right independently</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="centerBtn">Center</button>
+          </div>
+
+          <div class="meter-row mb-12">
+            <div class="meter-box">
+              <span class="meter-tag">LEFT</span>
+              <strong class="meter-val" id="leftDbVal">0.0 dB</strong>
+            </div>
+            <div class="meter-box">
+              <span class="meter-tag">BALANCE</span>
+              <strong class="meter-val text-primary" id="balanceLabel">Center</strong>
+            </div>
+            <div class="meter-box">
+              <span class="meter-tag">RIGHT</span>
+              <strong class="meter-val" id="rightDbVal">0.0 dB</strong>
+            </div>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-labels">
+              <span>L Only</span>
+              <span>Master Balance</span>
+              <span>R Only</span>
+            </div>
+            <input type="range" id="balanceSlider" class="m3-slider" min="-100" max="100" value="0" step="1" />
+          </div>
+
+          <div class="lr-grid mt-14">
+            <div class="slider-group">
+              <div class="slider-labels">
+                <span>Left Gain</span>
+                <span class="tabular" id="leftGainChip">0.0 dB</span>
+              </div>
+              <input type="range" id="leftSlider" class="m3-slider" min="-24" max="12" value="0" step="0.5" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-labels">
+                <span>Right Gain</span>
+                <span class="tabular" id="rightGainChip">0.0 dB</span>
+              </div>
+              <input type="range" id="rightSlider" class="m3-slider" min="-24" max="12" value="0" step="0.5" />
+            </div>
+          </div>
+
+          <div class="test-row mt-14">
+            <button type="button" class="btn btn-tonal btn-sm" id="testLeftBtn">Test Left</button>
+            <button type="button" class="btn btn-tonal btn-sm" id="testStereoBtn">Test Stereo</button>
+            <button type="button" class="btn btn-tonal btn-sm" id="testRightBtn">Test Right</button>
+          </div>
+        </section>
+
+        <!-- Gain Control, Clarity EQ & Volume Booster Card -->
+        <section class="card mb-16">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Gain Control &amp; Clarity</h2>
+              <p class="card-sub">Left &amp; Right speech clarity EQ + loudness boost</p>
+            </div>
+            <strong class="boost-badge" id="boostDbVal">+0 dB</strong>
+          </div>
+
+          <div class="lr-grid mb-14">
+            <div class="slider-group">
+              <div class="slider-labels">
+                <span>Left Clarity</span>
+                <span class="tabular" id="leftClarityDbVal">+0.0 dB</span>
+              </div>
+              <input type="range" id="leftClaritySlider" class="m3-slider" min="0" max="6" value="0" step="0.5" />
+            </div>
+            <div class="slider-group">
+              <div class="slider-labels">
+                <span>Right Clarity</span>
+                <span class="tabular" id="rightClarityDbVal">+0.0 dB</span>
+              </div>
+              <input type="range" id="rightClaritySlider" class="m3-slider" min="0" max="6" value="0" step="0.5" />
+            </div>
+          </div>
+
+          <div class="slider-group mb-12">
+            <div class="slider-labels">
+              <span>0 dB (Normal)</span>
+              <span>Volume Boost</span>
+              <span>+15 dB</span>
+            </div>
+            <input type="range" id="boostSlider" class="m3-slider" min="0" max="15" value="0" step="1" />
+          </div>
+
+          <div class="chip-row mb-14" id="boostChips">
+            <button type="button" class="chip active" data-boost="0">0 dB</button>
+            <button type="button" class="chip" data-boost="3">+3 dB</button>
+            <button type="button" class="chip" data-boost="6">+6 dB</button>
+            <button type="button" class="chip" data-boost="10">+10 dB</button>
+            <button type="button" class="chip" data-boost="15">+15 dB</button>
+          </div>
+
+          <div class="setting-row mb-12">
+            <div>
+              <div class="setting-title">Peak Limiter</div>
+              <div class="setting-desc">Protects hearing &amp; prevents clipping distortion</div>
+            </div>
+            <label class="m3-switch">
+              <input type="checkbox" id="limiterToggle" checked />
+              <span class="m3-switch-track"></span>
+            </label>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Auto-Apply on Connect</div>
+              <div class="setting-desc">Automatically activate when headphones connect</div>
+            </div>
+            <label class="m3-switch">
+              <input type="checkbox" id="autoApplyToggle" checked />
+              <span class="m3-switch-track"></span>
+            </label>
+          </div>
+
+          <div class="slider-group mt-14">
+            <div class="slider-labels">
+              <span>System Media Volume</span>
+              <span class="tabular" id="mediaVolVal">50%</span>
+            </div>
+            <input type="range" id="mediaVolSlider" class="m3-slider" min="0" max="100" value="50" step="1" />
+          </div>
+        </section>
+
+        <p class="info-note" id="deviceNote">
+          Each pair of headphones saves its own separate balance &amp; clarity profile.
+        </p>
+      </div>
+    </main>
+
+    <!-- Wavelet-style Center Power Dock -->
+    <div class="power-dock">
+      <button type="button" class="power-btn active" id="powerBtn" aria-label="Toggle SoundPulse">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+          <line x1="12" y1="2" x2="12" y2="12" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- GUIDED CENTER-LOCK CALIBRATION BOTTOM SHEET -->
+    <div class="sheet-backdrop hidden" id="calibSheetBackdrop">
+      <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="calibTitle">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2 id="calibTitle">Center-Lock Calibration</h2>
+          <button type="button" class="icon-btn-sm" id="closeCalibBtn" aria-label="Close">✕</button>
+        </div>
+        <div class="sheet-body">
+          <div class="calib-step-pill mb-12" id="calibStepLabel">Step 1 of 2 · Voice Center Lock</div>
+          <p class="calib-desc mb-14" id="calibDesc">
+            Listen to the steady tone playing in both ears. Tap where the sound feels located until it sits dead-center.
+          </p>
+
+          <!-- Visual Phantom-Center Track -->
+          <div class="center-track mb-14">
+            <span>L</span>
+            <div class="center-rail">
+              <div class="center-marker"></div>
+              <div class="center-dot" id="calibCenterDot"></div>
+            </div>
+            <span>R</span>
+          </div>
+
+          <div class="meter-row mb-16">
+            <div class="meter-box">
+              <span class="meter-tag">LEFT</span>
+              <strong class="meter-val" id="calibLeftVal">0.0 dB</strong>
+            </div>
+            <div class="meter-box">
+              <span class="meter-tag">CLARITY EQ</span>
+              <strong class="meter-val text-primary" id="calibClarityVal">+0.0 dB</strong>
+            </div>
+            <div class="meter-box">
+              <span class="meter-tag">RIGHT</span>
+              <strong class="meter-val" id="calibRightVal">0.0 dB</strong>
+            </div>
+          </div>
+
+          <div class="calib-actions" id="calibStep1Actions">
+            <button type="button" class="btn btn-tonal btn-sm" id="calibLeftBtn">← Pulls Left</button>
+            <button type="button" class="btn btn-primary btn-sm" id="calibCenterDoneBtn">🎯 Centered!</button>
+            <button type="button" class="btn btn-tonal btn-sm" id="calibRightBtn">Pulls Right →</button>
+          </div>
+
+          <div class="calib-actions hidden" id="calibStep2Actions">
+            <button type="button" class="btn btn-tonal btn-sm" id="calibLeftClarityBtn">+ Left Clarity</button>
+            <button type="button" class="btn btn-primary btn-sm" id="calibFinishBtn">✓ Save Profile</button>
+            <button type="button" class="btn btn-tonal btn-sm" id="calibRightClarityBtn">+ Right Clarity</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SAVED DEVICE PROFILES BOTTOM SHEET -->
+    <div class="sheet-backdrop hidden" id="profilesSheetBackdrop">
+      <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="profilesTitle">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2 id="profilesTitle">Saved Headphones</h2>
+          <button type="button" class="icon-btn-sm" id="closeProfilesBtn" aria-label="Close">✕</button>
+        </div>
+        <div class="sheet-body">
+          <div id="profilesList" class="profiles-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>
