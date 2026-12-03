@@ -19,185 +19,279 @@
         </div>
       </div>
       <div class="header-actions">
-        <button type="button" class="btn btn-tonal btn-sm" id="openProfilesBtn">Profiles</button>
         <button type="button" class="btn btn-secondary btn-sm" id="resetAllBtn">Reset</button>
       </div>
     </header>
 
-    <main class="app-main">
-      <!-- Active Output Device Banner -->
-      <div class="device-banner mb-14" id="deviceBanner">
-        <div class="device-banner-left">
-          <span class="device-icon" id="deviceIcon">🎧</span>
-          <div>
-            <div class="device-name" id="deviceName">No Headphones Connected</div>
-            <div class="device-sub" id="deviceSub">Connect wired, USB, or Bluetooth headphones to start</div>
-          </div>
-        </div>
-      </div>
-
-      <div id="headphoneControlsWrap">
-        <!-- Guided Center-Lock Calibration Hero CTA -->
-        <button type="button" class="calib-hero-btn mb-16" id="openCalibBtn">
-          <div>
-            <div class="calib-hero-title">🎯 Calibrate Center Voice</div>
-            <div class="calib-hero-sub">15-sec guided test to center vocals &amp; boost left clarity</div>
-          </div>
-          <span class="calib-hero-pill">Start</span>
-        </button>
-
-        <!-- Quick Presets -->
-        <div class="section-label">Quick Presets</div>
-        <div class="chip-row mb-16" id="presetChips">
-          <button type="button" class="chip active" data-preset="balanced">Balanced</button>
-          <button type="button" class="chip" data-preset="right-trim">Right −3 dB</button>
-          <button type="button" class="chip" data-preset="left-clarity">Left Clarity</button>
-          <button type="button" class="chip" data-preset="loud">Loud +10 dB</button>
-          <button type="button" class="chip" data-preset="max">Max +15 dB</button>
-        </div>
-
-        <!-- Channel Balance Card -->
-        <section class="card mb-16">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">Channel Balance</h2>
-              <p class="card-sub">Lower Right or tune Left/Right independently</p>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm" id="centerBtn">Center</button>
-          </div>
-
-          <div class="meter-row mb-12">
-            <div class="meter-box">
-              <span class="meter-tag">LEFT</span>
-              <strong class="meter-val" id="leftDbVal">0.0 dB</strong>
-            </div>
-            <div class="meter-box">
-              <span class="meter-tag">BALANCE</span>
-              <strong class="meter-val text-primary" id="balanceLabel">Center</strong>
-            </div>
-            <div class="meter-box">
-              <span class="meter-tag">RIGHT</span>
-              <strong class="meter-val" id="rightDbVal">0.0 dB</strong>
-            </div>
-          </div>
-
-          <div class="slider-group">
-            <div class="slider-labels">
-              <span>L Only</span>
-              <span>Master Balance</span>
-              <span>R Only</span>
-            </div>
-            <input type="range" id="balanceSlider" class="m3-slider" min="-100" max="100" value="0" step="1" />
-          </div>
-
-          <div class="lr-grid mt-14">
-            <div class="slider-group">
-              <div class="slider-labels">
-                <span>Left Gain</span>
-                <span class="tabular" id="leftGainChip">0.0 dB</span>
+    <main class="app-main" id="appMain">
+      <div class="pages-track" id="pagesTrack">
+        <!-- TAB 1: CHANNEL BALANCE -->
+        <section class="view active" id="view-balance" aria-label="Channel Balance">
+          <!-- Active Output Device Banner -->
+          <div class="device-banner mb-14" id="deviceBanner">
+            <div class="device-banner-left">
+              <span class="device-icon" id="deviceIcon">🎧</span>
+              <div>
+                <div class="device-name" id="deviceName">No Headphones Connected</div>
+                <div class="device-sub" id="deviceSub">Connect wired, USB, or Bluetooth headphones to adjust</div>
               </div>
-              <input type="range" id="leftSlider" class="m3-slider" min="-24" max="12" value="0" step="0.5" />
-            </div>
-            <div class="slider-group">
-              <div class="slider-labels">
-                <span>Right Gain</span>
-                <span class="tabular" id="rightGainChip">0.0 dB</span>
-              </div>
-              <input type="range" id="rightSlider" class="m3-slider" min="-24" max="12" value="0" step="0.5" />
             </div>
           </div>
 
-          <div class="test-row mt-14">
-            <button type="button" class="btn btn-tonal btn-sm" id="testLeftBtn">Test Left</button>
-            <button type="button" class="btn btn-tonal btn-sm" id="testStereoBtn">Test Stereo</button>
-            <button type="button" class="btn btn-tonal btn-sm" id="testRightBtn">Test Right</button>
+          <div class="headphone-wrap" id="balanceControlsWrap">
+            <!-- Guided Center-Lock Calibration Hero CTA -->
+            <button type="button" class="calib-hero-btn mb-16" id="openCalibBtn">
+              <div>
+                <div class="calib-hero-title">🎯 Calibrate Center Voice</div>
+                <div class="calib-hero-sub">15-sec guided test to center vocals &amp; tune clarity</div>
+              </div>
+              <span class="calib-hero-pill">Start</span>
+            </button>
+
+            <!-- Quick Presets -->
+            <div class="section-label">Quick Presets</div>
+            <div class="chip-row mb-16" id="presetChips">
+              <button type="button" class="chip active" data-preset="balanced">Balanced</button>
+              <button type="button" class="chip" data-preset="right-trim">Right −3 dB</button>
+              <button type="button" class="chip" data-preset="left-clarity">Left Clarity</button>
+              <button type="button" class="chip" data-preset="loud">Loud +10 dB</button>
+              <button type="button" class="chip" data-preset="max">Max +15 dB</button>
+            </div>
+
+            <!-- Channel Balance Card -->
+            <section class="card mb-16">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Channel Balance</h2>
+                  <p class="card-sub">Lower Right or tune Left/Right independently</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="centerBtn">Center</button>
+              </div>
+
+              <div class="meter-row mb-12">
+                <div class="meter-box">
+                  <span class="meter-tag">LEFT</span>
+                  <strong class="meter-val" id="leftDbVal">+0.0 dB</strong>
+                </div>
+                <div class="meter-box">
+                  <span class="meter-tag">BALANCE</span>
+                  <strong class="meter-val text-primary" id="balanceLabel">Center</strong>
+                </div>
+                <div class="meter-box">
+                  <span class="meter-tag">RIGHT</span>
+                  <strong class="meter-val" id="rightDbVal">+0.0 dB</strong>
+                </div>
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-labels">
+                  <span>L Only</span>
+                  <span>Master Balance</span>
+                  <span>R Only</span>
+                </div>
+                <input type="range" id="balanceSlider" class="m3-slider" min="-100" max="100" value="0" step="1" />
+              </div>
+
+              <div class="lr-grid mt-14">
+                <div class="slider-group">
+                  <div class="slider-labels">
+                    <span>Left Gain</span>
+                    <span class="tabular" id="leftGainChip">+0.0 dB</span>
+                  </div>
+                  <input type="range" id="leftSlider" class="m3-slider" min="-24" max="12" value="0" step="0.5" />
+                </div>
+                <div class="slider-group">
+                  <div class="slider-labels">
+                    <span>Right Gain</span>
+                    <span class="tabular" id="rightGainChip">+0.0 dB</span>
+                  </div>
+                  <input type="range" id="rightSlider" class="m3-slider" min="-24" max="12" value="0" step="0.5" />
+                </div>
+              </div>
+
+              <div class="test-row mt-14">
+                <button type="button" class="btn btn-tonal btn-sm" id="testLeftBtn">Test Left</button>
+                <button type="button" class="btn btn-tonal btn-sm" id="testStereoBtn">Test Stereo</button>
+                <button type="button" class="btn btn-tonal btn-sm" id="testRightBtn">Test Right</button>
+              </div>
+            </section>
           </div>
         </section>
 
-        <!-- Gain Control, Clarity EQ & Volume Booster Card -->
-        <section class="card mb-16">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">Gain Control &amp; Clarity</h2>
-              <p class="card-sub">Left &amp; Right speech clarity EQ + loudness boost</p>
-            </div>
-            <strong class="boost-badge" id="boostDbVal">+0 dB</strong>
-          </div>
-
-          <div class="lr-grid mb-14">
-            <div class="slider-group">
-              <div class="slider-labels">
-                <span>Left Clarity</span>
-                <span class="tabular" id="leftClarityDbVal">+0.0 dB</span>
+        <!-- TAB 2: GAIN CONTROL & CLARITY -->
+        <section class="view" id="view-gain" aria-label="Gain Control">
+          <div class="headphone-wrap" id="gainControlsWrap">
+            <section class="card mb-16">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Speech Clarity EQ</h2>
+                  <p class="card-sub">Boost vocal crispness (1–4.5 kHz) per ear</p>
+                </div>
               </div>
-              <input type="range" id="leftClaritySlider" class="m3-slider" min="0" max="6" value="0" step="0.5" />
-            </div>
-            <div class="slider-group">
-              <div class="slider-labels">
-                <span>Right Clarity</span>
-                <span class="tabular" id="rightClarityDbVal">+0.0 dB</span>
+
+              <div class="lr-grid">
+                <div class="slider-group">
+                  <div class="slider-labels">
+                    <span>Left Clarity</span>
+                    <span class="tabular" id="leftClarityDbVal">+0.0 dB</span>
+                  </div>
+                  <input type="range" id="leftClaritySlider" class="m3-slider" min="0" max="6" value="0" step="0.5" />
+                </div>
+                <div class="slider-group">
+                  <div class="slider-labels">
+                    <span>Right Clarity</span>
+                    <span class="tabular" id="rightClarityDbVal">+0.0 dB</span>
+                  </div>
+                  <input type="range" id="rightClaritySlider" class="m3-slider" min="0" max="6" value="0" step="0.5" />
+                </div>
               </div>
-              <input type="range" id="rightClaritySlider" class="m3-slider" min="0" max="6" value="0" step="0.5" />
-            </div>
-          </div>
+            </section>
 
-          <div class="slider-group mb-12">
-            <div class="slider-labels">
-              <span>0 dB (Normal)</span>
-              <span>Volume Boost</span>
-              <span>+15 dB</span>
-            </div>
-            <input type="range" id="boostSlider" class="m3-slider" min="0" max="15" value="0" step="1" />
-          </div>
+            <section class="card mb-16">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Volume Booster</h2>
+                  <p class="card-sub">Extra loudness gain with hardware peak limiter</p>
+                </div>
+                <strong class="boost-badge" id="boostDbVal">+0 dB</strong>
+              </div>
 
-          <div class="chip-row mb-14" id="boostChips">
-            <button type="button" class="chip active" data-boost="0">0 dB</button>
-            <button type="button" class="chip" data-boost="3">+3 dB</button>
-            <button type="button" class="chip" data-boost="6">+6 dB</button>
-            <button type="button" class="chip" data-boost="10">+10 dB</button>
-            <button type="button" class="chip" data-boost="15">+15 dB</button>
-          </div>
+              <div class="slider-group mb-12">
+                <div class="slider-labels">
+                  <span>0 dB (Normal)</span>
+                  <span>Volume Boost</span>
+                  <span>+15 dB</span>
+                </div>
+                <input type="range" id="boostSlider" class="m3-slider" min="0" max="15" value="0" step="1" />
+              </div>
 
-          <div class="setting-row mb-12">
-            <div>
-              <div class="setting-title">Peak Limiter</div>
-              <div class="setting-desc">Protects hearing &amp; prevents clipping distortion</div>
-            </div>
-            <label class="m3-switch">
-              <input type="checkbox" id="limiterToggle" checked />
-              <span class="m3-switch-track"></span>
-            </label>
-          </div>
+              <div class="chip-row mb-14" id="boostChips">
+                <button type="button" class="chip active" data-boost="0">0 dB</button>
+                <button type="button" class="chip" data-boost="3">+3 dB</button>
+                <button type="button" class="chip" data-boost="6">+6 dB</button>
+                <button type="button" class="chip" data-boost="10">+10 dB</button>
+                <button type="button" class="chip" data-boost="15">+15 dB</button>
+              </div>
 
-          <div class="setting-row">
-            <div>
-              <div class="setting-title">Auto-Apply on Connect</div>
-              <div class="setting-desc">Automatically activate when headphones connect</div>
-            </div>
-            <label class="m3-switch">
-              <input type="checkbox" id="autoApplyToggle" checked />
-              <span class="m3-switch-track"></span>
-            </label>
-          </div>
+              <div class="slider-group mt-14">
+                <div class="slider-labels">
+                  <span>System Media Volume</span>
+                  <span class="tabular" id="mediaVolVal">50%</span>
+                </div>
+                <input type="range" id="mediaVolSlider" class="m3-slider" min="0" max="100" value="50" step="1" />
+              </div>
+            </section>
 
-          <div class="slider-group mt-14">
-            <div class="slider-labels">
-              <span>System Media Volume</span>
-              <span class="tabular" id="mediaVolVal">50%</span>
-            </div>
-            <input type="range" id="mediaVolSlider" class="m3-slider" min="0" max="100" value="50" step="1" />
+            <p class="info-note" id="deviceNote">
+              Each pair of headphones saves its own separate balance &amp; clarity profile.
+            </p>
           </div>
         </section>
 
-        <p class="info-note" id="deviceNote">
-          Each pair of headphones saves its own separate balance &amp; clarity profile.
-        </p>
+        <!-- TAB 3: SETTINGS -->
+        <section class="view" id="view-settings" aria-label="Settings">
+          <div class="section-label">Appearance</div>
+          <section class="card mb-16">
+            <div class="setting-row-no-pad">
+              <div>
+                <div class="setting-title">App Theme</div>
+                <div class="setting-desc">System, Light, Dark, or pure black AMOLED</div>
+              </div>
+              <div class="m3-select" id="themeDropdown">
+                <button type="button" class="m3-select-btn" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="m3-select-label">System</span>
+                  <svg class="m3-select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+                <div class="m3-menu hidden" role="listbox">
+                  <button type="button" class="m3-menu-item active" data-value="system">System</button>
+                  <button type="button" class="m3-menu-item" data-value="light">Light</button>
+                  <button type="button" class="m3-menu-item" data-value="dark">Dark</button>
+                  <button type="button" class="m3-menu-item" data-value="amoled">AMOLED</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div class="section-label">Audio Protection &amp; Automation</div>
+          <section class="card mb-16">
+            <div class="setting-row mb-14">
+              <div>
+                <div class="setting-title">Peak Limiter</div>
+                <div class="setting-desc">Protects hearing &amp; prevents clipping distortion</div>
+              </div>
+              <label class="m3-switch">
+                <input type="checkbox" id="limiterToggle" checked />
+                <span class="m3-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Auto-Apply on Connect</div>
+                <div class="setting-desc">Automatically activate when headphones connect</div>
+              </div>
+              <label class="m3-switch">
+                <input type="checkbox" id="autoApplyToggle" checked />
+                <span class="m3-switch-track"></span>
+              </label>
+            </div>
+          </section>
+
+          <div class="section-label">Saved Headphone Profiles</div>
+          <section class="card mb-16">
+            <div id="profilesList" class="profiles-list"></div>
+          </section>
+
+          <p class="info-note">SoundPulse v1.2.0 · Per-Headphone Audio Engine</p>
+        </section>
       </div>
     </main>
 
-    <!-- Wavelet-style Center Power Dock -->
-    <div class="power-dock">
-      <button type="button" class="power-btn active" id="powerBtn" aria-label="Toggle SoundPulse">
+    <!-- PricePulse-style Floating M3 Expressive Navigation Bar + Detached Power Button -->
+    <div class="bottom-dock-wrap">
+      <nav class="bottom-nav" aria-label="Main navigation">
+        <button type="button" class="nav-item active" data-tab="balance">
+          <span class="nav-pill">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+              <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z" />
+              <path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+            </svg>
+          </span>
+          <span>Balance</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="gain">
+          <span class="nav-pill">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" y1="21" x2="4" y2="14" />
+              <line x1="4" y1="10" x2="4" y2="3" />
+              <line x1="12" y1="21" x2="12" y2="12" />
+              <line x1="12" y1="8" x2="12" y2="3" />
+              <line x1="20" y1="21" x2="20" y2="16" />
+              <line x1="20" y1="12" x2="20" y2="3" />
+              <line x1="1" y1="14" x2="7" y2="14" />
+              <line x1="9" y1="8" x2="15" y2="8" />
+              <line x1="17" y1="16" x2="23" y2="16" />
+            </svg>
+          </span>
+          <span>Gain</span>
+        </button>
+
+        <button type="button" class="nav-item" data-tab="settings">
+          <span class="nav-pill">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </span>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <button type="button" class="nav-power-btn active" id="powerBtn" aria-label="Toggle SoundPulse">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
           <line x1="12" y1="2" x2="12" y2="12" />
@@ -232,15 +326,15 @@
           <div class="meter-row mb-16">
             <div class="meter-box">
               <span class="meter-tag">LEFT</span>
-              <strong class="meter-val" id="calibLeftVal">0.0 dB</strong>
+              <strong class="meter-val" id="calibLeftVal">+0.0 dB</strong>
             </div>
             <div class="meter-box">
               <span class="meter-tag">CLARITY EQ</span>
-              <strong class="meter-val text-primary" id="calibClarityVal">+0.0 dB</strong>
+              <strong class="meter-val text-primary" id="calibClarityVal">L+0.0 / R+0.0</strong>
             </div>
             <div class="meter-box">
               <span class="meter-tag">RIGHT</span>
-              <strong class="meter-val" id="calibRightVal">0.0 dB</strong>
+              <strong class="meter-val" id="calibRightVal">+0.0 dB</strong>
             </div>
           </div>
 
@@ -255,20 +349,6 @@
             <button type="button" class="btn btn-primary btn-sm" id="calibFinishBtn">✓ Save Profile</button>
             <button type="button" class="btn btn-tonal btn-sm" id="calibRightClarityBtn">+ Right Clarity</button>
           </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- SAVED DEVICE PROFILES BOTTOM SHEET -->
-    <div class="sheet-backdrop hidden" id="profilesSheetBackdrop">
-      <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="profilesTitle">
-        <div class="sheet-handle"></div>
-        <div class="sheet-header">
-          <h2 id="profilesTitle">Saved Headphones</h2>
-          <button type="button" class="icon-btn-sm" id="closeProfilesBtn" aria-label="Close">✕</button>
-        </div>
-        <div class="sheet-body">
-          <div id="profilesList" class="profiles-list"></div>
         </div>
       </div>
     </div>
