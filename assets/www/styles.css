@@ -101,7 +101,30 @@ html, body {
   gap: 8px;
 }
 
-.header-actions { display: flex; align-items: center; gap: 6px; }
+.header-actions { display: flex; align-items: center; gap: 8px; }
+
+.header-power-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--outline-strong);
+  background: var(--surface-high);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition:
+    transform 350ms var(--spring-fast-spatial),
+    background-color 150ms var(--spring-fast-effects),
+    color 150ms var(--spring-fast-effects);
+}
+.header-power-btn svg { width: 18px; height: 18px; }
+.header-power-btn:active, .header-power-btn.is-pressed { transform: scale(0.88); }
+.header-power-btn.active {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: transparent;
+}
 
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .brand-logo {
@@ -142,9 +165,53 @@ html, body {
   display: flex;
   width: 300%;
   height: 100%;
-  transition: transform 500ms var(--spring-default-spatial);
-  will-change: transform;
+  transition:
+    transform 500ms var(--spring-default-spatial),
+    filter 200ms var(--spring-default-effects);
+  will-change: transform, filter;
 }
+.pages-track.power-blurred {
+  filter: blur(12px) saturate(0.8);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Center Blur Power Overlay (between header and navbar) */
+.power-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-bottom: 72px;
+  z-index: 20;
+  background: rgba(0, 0, 0, 0.16);
+  animation: backdropFadeIn 200ms var(--spring-default-effects);
+}
+.center-power-btn {
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius-full);
+  border: 2px solid var(--outline-strong);
+  background: var(--primary);
+  color: var(--on-primary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+  animation: centerPowerIn 420ms var(--spring-fast-spatial);
+  transition: transform 350ms var(--spring-fast-spatial);
+}
+.center-power-btn svg { width: 40px; height: 40px; }
+.center-power-btn:active, .center-power-btn.is-pressed { transform: scale(0.9); }
+@keyframes centerPowerIn {
+  from { transform: scale(0.65); }
+  to { transform: scale(1); }
+}
+.power-overlay-label { font-size: 16px; font-weight: 800; color: var(--text-primary); }
+.power-overlay-sub { font-size: 12.5px; color: var(--text-secondary); }
 .view {
   width: 33.333333%;
   height: 100%;
