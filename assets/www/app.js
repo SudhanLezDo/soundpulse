@@ -2,18 +2,16 @@
   const $ = (id) => document.getElementById(id);
   const THEME_KEY = 'soundpulse_theme_v1';
   const UPDATE_URL = 'https://soundpulse-updates.vercel.app/version.json';
-  const APP_VERSION_CODE = 5;
-  const APP_VERSION_NAME = '1.2.2';
-  const DIALOGUE_LABELS = ['Off', 'Low', 'Medium', 'High'];
+  const APP_VERSION_CODE = 6;
+  const APP_VERSION_NAME = '1.2.3';
 
   const state = {
     deviceKey: 'speaker',
     deviceName: 'No Headphones Connected',
     isHeadphone: false,
     enabled: true,
-    balanceDb: 0,      // -5.0 to +5.0 dB in 0.1 dB steps
+    balanceDb: 0,      // -10.0 to +10.0 dB in 0.1 dB steps
     boostDb: 0,
-    dialogueLevel: 0,  // 0=Off, 1=Low, 2=Medium, 3=High
     limiter: true,
     preset: 'balanced',
     theme: localStorage.getItem(THEME_KEY) || 'system'
@@ -261,7 +259,7 @@
   }
 
   function clampBalance(v) {
-    return Math.max(-5, Math.min(5, Math.round(Number(v) * 10) / 10));
+    return Math.max(-10, Math.min(10, Math.round(Number(v) * 10) / 10));
   }
 
   function syncUI() {
@@ -278,7 +276,6 @@
     }
 
     $('boostDbVal').textContent = `+${state.boostDb} dB`;
-    $('dialogueBadge').textContent = DIALOGUE_LABELS[state.dialogueLevel] || 'Off';
 
     $('headerPowerBtn').classList.toggle('active', state.enabled);
     $('pagesTrack').classList.toggle('power-blurred', !state.enabled);
@@ -286,9 +283,6 @@
 
     document.querySelectorAll('#boostChips .chip').forEach((c) => {
       c.classList.toggle('active', Number(c.dataset.boost) === Number(state.boostDb));
-    });
-    document.querySelectorAll('#dialogueChips .chip').forEach((c) => {
-      c.classList.toggle('active', Number(c.dataset.dialogue) === Number(state.dialogueLevel));
     });
     document.querySelectorAll('#presetChips .chip').forEach((c) => {
       c.classList.toggle('active', c.dataset.preset === state.preset);
@@ -331,7 +325,6 @@
       state.enabled = p.enabled !== undefined ? Boolean(p.enabled) : true;
       state.balanceDb = clampBalance(p.balanceDb || 0);
       state.boostDb = Number(p.boostDb || 0);
-      state.dialogueLevel = Number(p.dialogueLevel || 0);
       state.limiter = p.limiter !== undefined ? Boolean(p.limiter) : true;
       state.preset = p.preset !== undefined ? String(p.preset) : 'balanced';
       syncUI();
@@ -347,7 +340,6 @@
       Boolean(state.enabled),
       Number(state.balanceDb),
       Number(state.boostDb),
-      Number(state.dialogueLevel),
       Boolean(state.limiter),
       String(state.preset || '')
     );
@@ -383,14 +375,6 @@
     pushToNative();
   });
 
-  document.querySelectorAll('#dialogueChips .chip').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      state.preset = '';
-      state.dialogueLevel = Number(chip.dataset.dialogue);
-      pushToNative();
-    });
-  });
-
   $('limiterToggle').addEventListener('change', (e) => { state.limiter = e.target.checked; pushToNative(); });
   $('autoApplyToggle').addEventListener('change', (e) => { window.SoundBridge?.setAutoApply?.(e.target.checked); });
 
@@ -410,9 +394,9 @@
       const p = chip.dataset.preset;
       state.preset = p;
       state.enabled = true;
-      if (p === 'balanced') { state.balanceDb = 0; state.boostDb = 0; state.dialogueLevel = 0; }
+      if (p === 'balanced') { state.balanceDb = 0; state.boostDb = 0; }
       else if (p === 'right-2') { state.balanceDb = 2.0; state.boostDb = 0; }
-      else if (p === 'dialogue-med') { state.dialogueLevel = 2; }
+      else if (p === 'right-4') { state.balanceDb = 4.0; state.boostDb = 0; }
       else if (p === 'loud') { state.boostDb = 10; }
       pushToNative();
     });
@@ -437,12 +421,11 @@
       const activeTag = p.deviceKey === state.deviceKey ? ' · Connected' : '';
       const bal = Number(p.balanceDb || 0).toFixed(1);
       const b = Math.round(Number(p.boostDb || 0));
-      const d = DIALOGUE_LABELS[Number(p.dialogueLevel || 0)] || 'Off';
       return `
         <div class="profile-item" data-key="${String(p.deviceKey || '').replace(/"/g, '&quot;')}">
           <div class="profile-item-info">
             <div class="profile-item-name">🎧 ${p.deviceName || p.deviceKey}${activeTag}</div>
-            <div class="profile-item-meta">Bal ${bal} dB · Dialogue ${d} · Boost +${b} dB</div>
+            <div class="profile-item-meta">Bal ${bal} dB · Boost +${b} dB</div>
           </div>
           <div class="profile-item-actions">
             <button type="button" class="icon-btn-sm" data-rename="${String(p.deviceKey || '').replace(/"/g, '&quot;')}" title="Rename">✎</button>
