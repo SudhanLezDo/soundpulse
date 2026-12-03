@@ -13,10 +13,7 @@
         <div class="brand-logo" aria-hidden="true">
           <img src="./logo.png" alt="SoundPulse" class="brand-logo-img" />
         </div>
-        <div>
-          <h1 class="brand-title">SoundPulse</h1>
-          <span class="status-pill hidden" id="engineStatusPill">Active</span>
-        </div>
+        <h1 class="brand-title">SoundPulse</h1>
       </div>
       <div class="header-actions">
         <button type="button" class="header-power-btn active" id="headerPowerBtn" aria-label="Toggle SoundPulse" title="Power">
@@ -25,7 +22,6 @@
             <line x1="12" y1="2" x2="12" y2="12" />
           </svg>
         </button>
-        <button type="button" class="btn btn-secondary btn-sm" id="resetAllBtn">Reset</button>
       </div>
     </header>
 
@@ -45,82 +41,65 @@
           </div>
 
           <div class="headphone-wrap" id="balanceControlsWrap">
-            <!-- Guided Center-Lock Calibration Hero CTA -->
-            <button type="button" class="calib-hero-btn mb-16" id="openCalibBtn">
-              <div>
-                <div class="calib-hero-title">🎯 Calibrate Center Voice</div>
-                <div class="calib-hero-sub">15-sec guided test to center vocals &amp; tune clarity</div>
-              </div>
-              <span class="calib-hero-pill">Start</span>
-            </button>
-
             <!-- Quick Presets -->
             <div class="section-label">Quick Presets</div>
             <div class="chip-row mb-16" id="presetChips">
               <button type="button" class="chip active" data-preset="balanced">Balanced</button>
-              <button type="button" class="chip" data-preset="right-trim">Right −3 dB</button>
-              <button type="button" class="chip" data-preset="left-clarity">Left Clarity</button>
+              <button type="button" class="chip" data-preset="right-2">Right +2.0 dB</button>
+              <button type="button" class="chip" data-preset="dialogue-med">Dialogue Boost</button>
               <button type="button" class="chip" data-preset="loud">Loud +10 dB</button>
-              <button type="button" class="chip" data-preset="max">Max +15 dB</button>
             </div>
 
-            <!-- Channel Balance Card (Simple Single Slider) -->
+            <!-- Precise Channel Balance Card (-5.0 dB to +5.0 dB, 0.1 dB steps) -->
             <section class="card mb-16">
               <div class="card-head">
                 <div>
                   <h2 class="card-title">Channel Balance</h2>
-                  <p class="card-sub" id="balanceLabel">Center</p>
+                  <p class="card-sub">Constant-loudness pan (−5.0 to +5.0 dB)</p>
                 </div>
                 <button type="button" class="btn btn-secondary btn-sm" id="centerBtn">Center</button>
               </div>
 
-              <div class="slider-group">
-                <div class="slider-labels">
-                  <span>More Left</span>
-                  <span>Center</span>
-                  <span>More Right</span>
-                </div>
-                <input type="range" id="balanceSlider" class="m3-slider" min="-100" max="100" value="0" step="1" />
+              <div class="balance-readout mb-12">
+                <button type="button" class="btn btn-tonal btn-sm" id="balMinusBtn">− 0.1</button>
+                <strong class="balance-value" id="balanceLabel">0.0 dB · Center</strong>
+                <button type="button" class="btn btn-tonal btn-sm" id="balPlusBtn">+ 0.1</button>
               </div>
 
-              <div class="test-row mt-14">
-                <button type="button" class="btn btn-tonal btn-sm" id="testLeftBtn">Test Left</button>
-                <button type="button" class="btn btn-tonal btn-sm" id="testStereoBtn">Test Stereo</button>
-                <button type="button" class="btn btn-tonal btn-sm" id="testRightBtn">Test Right</button>
+              <div class="slider-group">
+                <div class="slider-labels">
+                  <span>−5.0 dB (Left)</span>
+                  <span>0.0</span>
+                  <span>+5.0 dB (Right)</span>
+                </div>
+                <input type="range" id="balanceSlider" class="m3-slider" min="-5" max="5" value="0" step="0.1" />
               </div>
             </section>
           </div>
         </section>
 
-        <!-- TAB 2: GAIN CONTROL & CLARITY -->
+        <!-- TAB 2: GAIN CONTROL & DIALOGUE BOOST -->
         <section class="view" id="view-gain" aria-label="Gain Control">
           <div class="headphone-wrap" id="gainControlsWrap">
+            <!-- Prime Video-style Dialogue Boost -->
             <section class="card mb-16">
               <div class="card-head">
                 <div>
-                  <h2 class="card-title">Speech Clarity EQ</h2>
-                  <p class="card-sub">Boost vocal crispness (1–4.5 kHz) per ear</p>
+                  <h2 class="card-title">Dialogue Boost</h2>
+                  <p class="card-sub">Enhances speech clarity over background audio</p>
                 </div>
+                <strong class="boost-badge" id="dialogueBadge">Off</strong>
               </div>
 
-              <div class="lr-grid">
-                <div class="slider-group">
-                  <div class="slider-labels">
-                    <span>Left Clarity</span>
-                    <span class="tabular" id="leftClarityDbVal">+0.0 dB</span>
-                  </div>
-                  <input type="range" id="leftClaritySlider" class="m3-slider" min="0" max="6" value="0" step="0.5" />
-                </div>
-                <div class="slider-group">
-                  <div class="slider-labels">
-                    <span>Right Clarity</span>
-                    <span class="tabular" id="rightClarityDbVal">+0.0 dB</span>
-                  </div>
-                  <input type="range" id="rightClaritySlider" class="m3-slider" min="0" max="6" value="0" step="0.5" />
-                </div>
+              <div class="dialogue-grid" id="dialogueChips">
+                <button type="button" class="chip active" data-dialogue="0">Off</button>
+                <button type="button" class="chip" data-dialogue="1">Low</button>
+                <button type="button" class="chip" data-dialogue="2">Medium</button>
+                <button type="button" class="chip" data-dialogue="3">High</button>
               </div>
             </section>
 
+            <!-- Volume Booster -->
             <section class="card mb-16">
               <div class="card-head">
                 <div>
@@ -157,7 +136,7 @@
             </section>
 
             <p class="info-note" id="deviceNote">
-              Each pair of headphones saves its own separate balance &amp; clarity profile.
+              Each pair of headphones saves its own separate balance &amp; dialogue profile.
             </p>
           </div>
         </section>
@@ -222,7 +201,7 @@
           <section class="card mb-16">
             <div class="setting-row-no-pad">
               <div>
-                <div class="setting-title" id="appVersionLabel">SoundPulse v1.2.0</div>
+                <div class="setting-title" id="appVersionLabel">SoundPulse v1.2.1</div>
                 <div class="setting-desc" id="updateStatusText">Check for new OTA APK updates</div>
               </div>
               <button type="button" class="btn btn-tonal btn-sm" id="checkUpdateBtn">Check</button>
@@ -244,7 +223,7 @@
       </div>
     </main>
 
-    <!-- PricePulse-style Floating M3 Expressive Navigation Bar + Detached Power Button -->
+    <!-- PricePulse-style Floating M3 Expressive Navigation Bar -->
     <div class="bottom-dock-wrap">
       <nav class="bottom-nav" aria-label="Main navigation">
         <button type="button" class="nav-item active" data-tab="balance">
@@ -285,60 +264,6 @@
           <span>Settings</span>
         </button>
       </nav>
-    </div>
-
-    <!-- GUIDED CENTER-LOCK CALIBRATION BOTTOM SHEET -->
-    <div class="sheet-backdrop hidden" id="calibSheetBackdrop">
-      <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="calibTitle">
-        <div class="sheet-handle"></div>
-        <div class="sheet-header">
-          <h2 id="calibTitle">Center-Lock Calibration</h2>
-          <button type="button" class="icon-btn-sm" id="closeCalibBtn" aria-label="Close">✕</button>
-        </div>
-        <div class="sheet-body">
-          <div class="calib-step-pill mb-12" id="calibStepLabel">Step 1 of 2 · Voice Center Lock</div>
-          <p class="calib-desc mb-14" id="calibDesc">
-            Listen to the steady tone playing in both ears. Tap where the sound feels located until it sits dead-center.
-          </p>
-
-          <!-- Visual Phantom-Center Track -->
-          <div class="center-track mb-14">
-            <span>L</span>
-            <div class="center-rail">
-              <div class="center-marker"></div>
-              <div class="center-dot" id="calibCenterDot"></div>
-            </div>
-            <span>R</span>
-          </div>
-
-          <div class="meter-row mb-16">
-            <div class="meter-box">
-              <span class="meter-tag">LEFT</span>
-              <strong class="meter-val" id="calibLeftVal">+0.0 dB</strong>
-            </div>
-            <div class="meter-box">
-              <span class="meter-tag">CLARITY EQ</span>
-              <strong class="meter-val text-primary" id="calibClarityVal">L+0.0 / R+0.0</strong>
-            </div>
-            <div class="meter-box">
-              <span class="meter-tag">RIGHT</span>
-              <strong class="meter-val" id="calibRightVal">+0.0 dB</strong>
-            </div>
-          </div>
-
-          <div class="calib-actions" id="calibStep1Actions">
-            <button type="button" class="btn btn-tonal btn-sm" id="calibLeftBtn">← Pulls Left</button>
-            <button type="button" class="btn btn-primary btn-sm" id="calibCenterDoneBtn">🎯 Centered!</button>
-            <button type="button" class="btn btn-tonal btn-sm" id="calibRightBtn">Pulls Right →</button>
-          </div>
-
-          <div class="calib-actions hidden" id="calibStep2Actions">
-            <button type="button" class="btn btn-tonal btn-sm" id="calibLeftClarityBtn">+ Left Clarity</button>
-            <button type="button" class="btn btn-primary btn-sm" id="calibFinishBtn">✓ Save Profile</button>
-            <button type="button" class="btn btn-tonal btn-sm" id="calibRightClarityBtn">+ Right Clarity</button>
-          </div>
-        </div>
-      </div>
     </div>
 
     <!-- OTA UPDATE AVAILABLE BOTTOM SHEET -->
