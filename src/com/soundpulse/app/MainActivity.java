@@ -49,8 +49,17 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         if (Build.VERSION.SDK_INT >= 33) {
-            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 101);
+            boolean needNotif = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
+            boolean needBt = checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED;
+            if (needNotif || needBt) {
+                requestPermissions(new String[]{
+                    Manifest.permission.POST_NOTIFICATIONS,
+                    Manifest.permission.BLUETOOTH_CONNECT
+                }, 101);
+            }
+        } else if (Build.VERSION.SDK_INT >= 31) {
+            if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 101);
             }
         }
 
@@ -302,6 +311,10 @@ public class MainActivity extends Activity {
                         .setTransferMode(AudioTrack.MODE_STREAM)
                         .build();
                     track.play();
+                    Intent reg = new Intent(MainActivity.this, AudioEngineService.class);
+                    reg.setAction(AudioEngineService.ACTION_REGISTER_SESSION);
+                    reg.putExtra("sessionId", track.getAudioSessionId());
+                    startForegroundService(reg);
 
                     int chunkFrames = 2048;
                     short[] buf = new short[chunkFrames * 2];
@@ -393,6 +406,10 @@ public class MainActivity extends Activity {
                         .build();
 
                     track.write(samples, 0, samples.length);
+                    Intent reg = new Intent(MainActivity.this, AudioEngineService.class);
+                    reg.setAction(AudioEngineService.ACTION_REGISTER_SESSION);
+                    reg.putExtra("sessionId", track.getAudioSessionId());
+                    startForegroundService(reg);
                     track.play();
                     Thread.sleep(780);
                     track.stop();
