@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "1.2.5",
-  "notes": "Smooth, non-jiggling overscroll and page-swipe spring physics",
+  "versionCode": 9,
+  "versionName": "1.2.6",
+  "notes": "Fix flat/hollow audio: lazy-attach pure transparent gain only when needed, no idle limiter",
   "apkUrl": "https://soundpulse-updates.vercel.app/SoundPulse.apk"
 }
