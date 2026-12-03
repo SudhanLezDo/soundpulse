@@ -1,5 +1,6 @@
 (() => {
   const $ = (id) => document.getElementById(id);
+  const THEME_KEY = 'soundpulse_theme_v1';
 
   const state = {
     deviceKey: 'speaker',
@@ -12,23 +13,114 @@
     leftClarityDb: 0,
     rightClarityDb: 0,
     limiter: true,
-    preset: 'balanced'
+    preset: 'balanced',
+    theme: localStorage.getItem(THEME_KEY) || 'system'
   };
 
+  let systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  let dynamicPalette = null;
+
+  function applyTheme(mode) {
+    state.theme = mode || 'system';
+    localStorage.setItem(THEME_KEY, state.theme);
+    const resolved = state.theme === 'system' ? (systemDark ? 'dark' : 'light') : state.theme;
+    document.documentElement.setAttribute('data-theme', resolved);
+
+    if (dynamicPalette) {
+      const isDarkLike = resolved === 'dark' || resolved === 'amoled';
+      const r = document.documentElement.style;
+      r.setProperty('--primary', isDarkLike ? dynamicPalette.darkPrimary : dynamicPalette.lightPrimary);
+      r.setProperty('--on-primary', isDarkLike ? dynamicPalette.darkOnPrimary : dynamicPalette.lightOnPrimary);
+      r.setProperty('--primary-container', isDarkLike ? dynamicPalette.darkPrimaryContainer : dynamicPalette.lightPrimaryContainer);
+      r.setProperty('--on-primary-container', isDarkLike ? dynamicPalette.darkOnPrimaryContainer : dynamicPalette.lightOnPrimaryContainer);
+    }
+
+    const isDarkLike = resolved === 'dark' || resolved === 'amoled';
+    window.SoundBridge?.setTheme?.(isDarkLike, resolved === 'amoled');
+    syncThemeDropdown();
+  }
+
   window.setSystemTheme = (isDark) => {
-    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
-    window.SoundBridge?.setTheme?.(Boolean(isDark));
+    systemDark = Boolean(isDark);
+    if (state.theme === 'system') applyTheme('system');
   };
 
   window.applyDynamicColors = (p) => {
-    if (!p) return;
-    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const r = document.documentElement.style;
-    r.setProperty('--primary', isDark ? p.darkPrimary : p.lightPrimary);
-    r.setProperty('--on-primary', isDark ? p.darkOnPrimary : p.lightOnPrimary);
-    r.setProperty('--primary-container', isDark ? p.darkPrimaryContainer : p.lightPrimaryContainer);
-    r.setProperty('--on-primary-container', isDark ? p.darkOnPrimaryContainer : p.lightOnPrimaryContainer);
+    dynamicPalette = p;
+    applyTheme(state.theme);
   };
+
+  function syncThemeDropdown() {
+    const wrap = $('themeDropdown');
+    if (!wrap) return;
+    const labels = { system: 'System', light: 'Light', dark: 'Dark', amoled: 'AMOLED' };
+    wrap.querySelector('.m3-select-label').textContent = labels[state.theme] || 'System';
+    wrap.querySelectorAll('.m3-menu-item').forEach((item) => {
+      item.classList.toggle('active', item.dataset.value === state.theme);
+    });
+  }
+
+  // 3-Tab Navigation (Balance, Gain, Settings)
+  const TABS = ['balance', 'gain', 'settings'];
+  let activeTab = 'balance';
+
+  function switchTab(tabName) {
+    const idx = TABS.indexOf(tabName);
+    if (idx === -1) return;
+    activeTab = tabName;
+    $('pagesTrack').style.transform = `translate3d(${-idx * 33.333333}%, 0, 0)`;
+    document.querySelectorAll('.nav-item').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+    if (tabName === 'settings') renderProfilesList();
+  }
+
+  document.querySelectorAll('.nav-item').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  // Theme Dropdown Open/Exit Animation
+  function closeAllMenus() {
+    document.querySelectorAll('.m3-select').forEach((el) => {
+      el.classList.remove('open');
+      const menu = el.querySelector('.m3-menu');
+      const btn = el.querySelector('.m3-select-btn');
+      btn?.setAttribute('aria-expanded', 'false');
+      if (menu && !menu.classList.contains('hidden') && !menu.classList.contains('closing')) {
+        menu.classList.add('closing');
+        clearTimeout(menu.__ct);
+        menu.__ct = setTimeout(() => {
+          menu.classList.remove('closing');
+          menu.classList.add('hidden');
+        }, 155);
+      }
+    });
+  }
+
+  const themeWrap = $('themeDropdown');
+  if (themeWrap) {
+    const btn = themeWrap.querySelector('.m3-select-btn');
+    const menu = themeWrap.querySelector('.m3-menu');
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasOpen = themeWrap.classList.contains('open');
+      closeAllMenus();
+      if (!wasOpen) {
+        clearTimeout(menu.__ct);
+        menu.classList.remove('closing', 'hidden');
+        themeWrap.classList.add('open');
+        btn.setAttribute('aria-expanded', 'true');
+      }
+    });
+    themeWrap.querySelectorAll('.m3-menu-item').forEach((item) => {
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        applyTheme(item.dataset.value);
+        closeAllMenus();
+      });
+    });
+    document.addEventListener('click', closeAllMenus);
+  }
 
   function syncUI(statusObj) {
     $('leftSlider').value = state.leftDb;
@@ -49,7 +141,6 @@
     $('leftClarityDbVal').textContent = `+${state.leftClarityDb.toFixed(1)} dB`;
     $('rightClarityDbVal').textContent = `+${state.rightClarityDb.toFixed(1)} dB`;
 
-    // Sync calibration sheet live readouts
     $('calibLeftVal').textContent = $('leftDbVal').textContent;
     $('calibRightVal').textContent = $('rightDbVal').textContent;
     $('calibClarityVal').textContent = `L+${state.leftClarityDb.toFixed(1)} / R+${state.rightClarityDb.toFixed(1)}`;
@@ -74,12 +165,14 @@
     });
 
     const banner = $('deviceBanner');
-    const wrap = $('headphoneControlsWrap');
+    const balWrap = $('balanceControlsWrap');
+    const gainWrap = $('gainControlsWrap');
     const pill = $('engineStatusPill');
 
     if (state.isHeadphone) {
       banner.classList.add('connected');
-      wrap.classList.remove('bypassed');
+      balWrap.classList.remove('bypassed');
+      gainWrap.classList.remove('bypassed');
       $('deviceIcon').textContent = '🎧';
       $('deviceName').textContent = state.deviceName;
       $('deviceSub').textContent = 'Saved profile for this headphone only';
@@ -101,13 +194,16 @@
       }
     } else {
       banner.classList.remove('connected');
-      wrap.classList.add('bypassed');
+      balWrap.classList.add('bypassed');
+      gainWrap.classList.add('bypassed');
       $('deviceIcon').textContent = '🎧';
       $('deviceName').textContent = 'No Headphones Connected';
       $('deviceSub').textContent = 'Connect wired, USB, or Bluetooth headphones to adjust';
       pill.classList.add('hidden');
       pill.classList.remove('live');
     }
+
+    if (activeTab === 'settings') renderProfilesList();
   }
 
   window.onAudioDeviceChanged = () => {
@@ -170,44 +266,13 @@
     pushToNative();
   });
 
-  $('leftSlider').addEventListener('input', (e) => {
-    state.preset = '';
-    state.leftDb = Number(e.target.value);
-    pushToNative();
-  });
-
-  $('rightSlider').addEventListener('input', (e) => {
-    state.preset = '';
-    state.rightDb = Number(e.target.value);
-    pushToNative();
-  });
-
-  $('leftClaritySlider').addEventListener('input', (e) => {
-    state.preset = '';
-    state.leftClarityDb = Number(e.target.value);
-    pushToNative();
-  });
-
-  $('rightClaritySlider').addEventListener('input', (e) => {
-    state.preset = '';
-    state.rightClarityDb = Number(e.target.value);
-    pushToNative();
-  });
-
-  $('boostSlider').addEventListener('input', (e) => {
-    state.preset = '';
-    state.boostDb = Number(e.target.value);
-    pushToNative();
-  });
-
-  $('limiterToggle').addEventListener('change', (e) => {
-    state.limiter = e.target.checked;
-    pushToNative();
-  });
-
-  $('autoApplyToggle').addEventListener('change', (e) => {
-    window.SoundBridge?.setAutoApply?.(e.target.checked);
-  });
+  $('leftSlider').addEventListener('input', (e) => { state.preset = ''; state.leftDb = Number(e.target.value); pushToNative(); });
+  $('rightSlider').addEventListener('input', (e) => { state.preset = ''; state.rightDb = Number(e.target.value); pushToNative(); });
+  $('leftClaritySlider').addEventListener('input', (e) => { state.preset = ''; state.leftClarityDb = Number(e.target.value); pushToNative(); });
+  $('rightClaritySlider').addEventListener('input', (e) => { state.preset = ''; state.rightClarityDb = Number(e.target.value); pushToNative(); });
+  $('boostSlider').addEventListener('input', (e) => { state.preset = ''; state.boostDb = Number(e.target.value); pushToNative(); });
+  $('limiterToggle').addEventListener('change', (e) => { state.limiter = e.target.checked; pushToNative(); });
+  $('autoApplyToggle').addEventListener('change', (e) => { window.SoundBridge?.setAutoApply?.(e.target.checked); });
 
   $('centerBtn').addEventListener('click', () => {
     state.leftDb = 0;
@@ -292,21 +357,15 @@
 
   $('calibRightBtn').addEventListener('click', () => {
     state.preset = '';
-    if (state.leftDb > 0) {
-      state.leftDb = Math.max(0, Number((state.leftDb - 0.5).toFixed(1)));
-    } else {
-      state.rightDb = Math.max(-24, Number((state.rightDb - 0.5).toFixed(1)));
-    }
+    if (state.leftDb > 0) state.leftDb = Math.max(0, Number((state.leftDb - 0.5).toFixed(1)));
+    else state.rightDb = Math.max(-24, Number((state.rightDb - 0.5).toFixed(1)));
     pushToNative();
   });
 
   $('calibLeftBtn').addEventListener('click', () => {
     state.preset = '';
-    if (state.rightDb < 0) {
-      state.rightDb = Math.min(0, Number((state.rightDb + 0.5).toFixed(1)));
-    } else {
-      state.leftDb = Math.max(-24, Number((state.leftDb - 0.5).toFixed(1)));
-    }
+    if (state.rightDb < 0) state.rightDb = Math.min(0, Number((state.rightDb + 0.5).toFixed(1)));
+    else state.leftDb = Math.max(-24, Number((state.leftDb - 0.5).toFixed(1)));
     pushToNative();
   });
 
@@ -319,25 +378,14 @@
     window.SoundBridge?.startCalibrationTone?.('clarity');
   });
 
-  $('calibLeftClarityBtn').addEventListener('click', () => {
-    state.leftClarityDb = Math.min(6, Number((state.leftClarityDb + 0.5).toFixed(1)));
-    pushToNative();
-  });
+  $('calibLeftClarityBtn').addEventListener('click', () => { state.leftClarityDb = Math.min(6, Number((state.leftClarityDb + 0.5).toFixed(1))); pushToNative(); });
+  $('calibRightClarityBtn').addEventListener('click', () => { state.rightClarityDb = Math.min(6, Number((state.rightClarityDb + 0.5).toFixed(1))); pushToNative(); });
+  $('calibFinishBtn').addEventListener('click', () => { pushToNative(); closeCalib(); });
 
-  $('calibRightClarityBtn').addEventListener('click', () => {
-    state.rightClarityDb = Math.min(6, Number((state.rightClarityDb + 0.5).toFixed(1)));
-    pushToNative();
-  });
-
-  $('calibFinishBtn').addEventListener('click', () => {
-    pushToNative();
-    closeCalib();
-  });
-
-  // Saved Headphone Profiles Sheet
-  const profilesSheet = $('profilesSheetBackdrop');
+  // Saved Headphone Profiles (in Settings tab)
   function renderProfilesList() {
     const el = $('profilesList');
+    if (!el) return;
     let list = [];
     try {
       list = JSON.parse(window.SoundBridge?.getAllProfiles?.() || '[]');
@@ -389,15 +437,8 @@
     });
   }
 
-  $('openProfilesBtn').addEventListener('click', () => {
-    renderProfilesList();
-    profilesSheet.classList.remove('hidden');
-  });
-  $('closeProfilesBtn').addEventListener('click', () => profilesSheet.classList.add('hidden'));
-  profilesSheet.addEventListener('click', (e) => { if (e.target === profilesSheet) profilesSheet.classList.add('hidden'); });
-
   document.addEventListener('pointerdown', (e) => {
-    const btn = e.target.closest('.btn, .chip, .power-btn, .calib-hero-btn, .icon-btn-sm');
+    const btn = e.target.closest('.btn, .chip, .nav-item, .nav-power-btn, .calib-hero-btn, .icon-btn-sm, .m3-select-btn');
     if (!btn) return;
     btn.classList.add('is-pressed');
     clearTimeout(btn.__pt);
@@ -405,8 +446,9 @@
   }, { passive: true });
 
   if (window.SoundBridge?.isSystemDark) {
-    window.setSystemTheme(window.SoundBridge.isSystemDark());
+    systemDark = Boolean(window.SoundBridge.isSystemDark());
   }
+  applyTheme(state.theme);
   if (window.SoundBridge?.getAutoApply) {
     $('autoApplyToggle').checked = Boolean(window.SoundBridge.getAutoApply());
   }
@@ -416,4 +458,5 @@
     $('mediaVolVal').textContent = `${v}%`;
   }
   window.onAudioDeviceChanged();
+  renderProfilesList();
 })();
