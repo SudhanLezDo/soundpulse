@@ -19,6 +19,12 @@
         </div>
       </div>
       <div class="header-actions">
+        <button type="button" class="header-power-btn active" id="headerPowerBtn" aria-label="Toggle SoundPulse" title="Power">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+            <line x1="12" y1="2" x2="12" y2="12" />
+          </svg>
+        </button>
         <button type="button" class="btn btn-secondary btn-sm" id="resetAllBtn">Reset</button>
       </div>
     </header>
@@ -247,6 +253,18 @@
           <p class="info-note">SoundPulse v1.2.0 · Per-Headphone Audio Engine</p>
         </section>
       </div>
+
+      <!-- Center Blur Power Overlay (shown when turned off via header power button) -->
+      <div class="power-overlay hidden" id="powerOverlay">
+        <button type="button" class="center-power-btn" id="centerPowerBtn" aria-label="Enable SoundPulse">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+            <line x1="12" y1="2" x2="12" y2="12" />
+          </svg>
+        </button>
+        <div class="power-overlay-label">SoundPulse is Off</div>
+        <div class="power-overlay-sub">Tap power to enable balance &amp; boost</div>
+      </div>
     </main>
 
     <!-- PricePulse-style Floating M3 Expressive Navigation Bar + Detached Power Button -->
@@ -290,13 +308,6 @@
           <span>Settings</span>
         </button>
       </nav>
-
-      <button type="button" class="nav-power-btn active" id="powerBtn" aria-label="Toggle SoundPulse">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
-          <line x1="12" y1="2" x2="12" y2="12" />
-        </svg>
-      </button>
     </div>
 
     <!-- GUIDED CENTER-LOCK CALIBRATION BOTTOM SHEET -->
