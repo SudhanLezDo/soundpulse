@@ -1,6 +1,6 @@
 {
-  "versionCode": 3,
-  "versionName": "1.2.0",
-  "notes": "Added per-session Oppo/ColorOS audiofx support, simplified Balance UI, draggable navbar, overscroll spring, AMOLED theme, and OTA updater",
+  "versionCode": 4,
+  "versionName": "1.2.1",
+  "notes": "Precise 0.1 dB (-5 to +5 dB) constant-loudness Balance, Prime Video-style Dialogue Boost, and cleaner header",
   "apkUrl": "https://soundpulse-updates.vercel.app/SoundPulse.apk"
 }
