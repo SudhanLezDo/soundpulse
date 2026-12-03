@@ -64,55 +64,23 @@
               <button type="button" class="chip" data-preset="max">Max +15 dB</button>
             </div>
 
-            <!-- Channel Balance Card -->
+            <!-- Channel Balance Card (Simple Single Slider) -->
             <section class="card mb-16">
               <div class="card-head">
                 <div>
                   <h2 class="card-title">Channel Balance</h2>
-                  <p class="card-sub">Lower Right or tune Left/Right independently</p>
+                  <p class="card-sub" id="balanceLabel">Center</p>
                 </div>
                 <button type="button" class="btn btn-secondary btn-sm" id="centerBtn">Center</button>
               </div>
 
-              <div class="meter-row mb-12">
-                <div class="meter-box">
-                  <span class="meter-tag">LEFT</span>
-                  <strong class="meter-val" id="leftDbVal">+0.0 dB</strong>
-                </div>
-                <div class="meter-box">
-                  <span class="meter-tag">BALANCE</span>
-                  <strong class="meter-val text-primary" id="balanceLabel">Center</strong>
-                </div>
-                <div class="meter-box">
-                  <span class="meter-tag">RIGHT</span>
-                  <strong class="meter-val" id="rightDbVal">+0.0 dB</strong>
-                </div>
-              </div>
-
               <div class="slider-group">
                 <div class="slider-labels">
-                  <span>L Only</span>
-                  <span>Master Balance</span>
-                  <span>R Only</span>
+                  <span>More Left</span>
+                  <span>Center</span>
+                  <span>More Right</span>
                 </div>
                 <input type="range" id="balanceSlider" class="m3-slider" min="-100" max="100" value="0" step="1" />
-              </div>
-
-              <div class="lr-grid mt-14">
-                <div class="slider-group">
-                  <div class="slider-labels">
-                    <span>Left Gain</span>
-                    <span class="tabular" id="leftGainChip">+0.0 dB</span>
-                  </div>
-                  <input type="range" id="leftSlider" class="m3-slider" min="-24" max="12" value="0" step="0.5" />
-                </div>
-                <div class="slider-group">
-                  <div class="slider-labels">
-                    <span>Right Gain</span>
-                    <span class="tabular" id="rightGainChip">+0.0 dB</span>
-                  </div>
-                  <input type="range" id="rightSlider" class="m3-slider" min="-24" max="12" value="0" step="0.5" />
-                </div>
               </div>
 
               <div class="test-row mt-14">
