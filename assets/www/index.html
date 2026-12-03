@@ -218,7 +218,16 @@
             <div id="profilesList" class="profiles-list"></div>
           </section>
 
-          <p class="info-note">SoundPulse v1.2.0 · Per-Headphone Audio Engine</p>
+          <div class="section-label">App Updates</div>
+          <section class="card mb-16">
+            <div class="setting-row-no-pad">
+              <div>
+                <div class="setting-title" id="appVersionLabel">SoundPulse v1.2.0</div>
+                <div class="setting-desc" id="updateStatusText">Check for new OTA APK updates</div>
+              </div>
+              <button type="button" class="btn btn-tonal btn-sm" id="checkUpdateBtn">Check</button>
+            </div>
+          </section>
         </section>
       </div>
 
@@ -327,6 +336,28 @@
             <button type="button" class="btn btn-tonal btn-sm" id="calibLeftClarityBtn">+ Left Clarity</button>
             <button type="button" class="btn btn-primary btn-sm" id="calibFinishBtn">✓ Save Profile</button>
             <button type="button" class="btn btn-tonal btn-sm" id="calibRightClarityBtn">+ Right Clarity</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- OTA UPDATE AVAILABLE BOTTOM SHEET -->
+    <div class="sheet-backdrop hidden" id="updateSheetBackdrop">
+      <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="updateSheetTitle">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2 id="updateSheetTitle">Update Available</h2>
+          <button type="button" class="icon-btn-sm" id="closeUpdateSheetBtn" aria-label="Close">✕</button>
+        </div>
+        <div class="sheet-body">
+          <div class="calib-step-pill mb-12" id="updateVersionPill">v1.2.1</div>
+          <p class="calib-desc mb-14" id="updateNotesText">Bug fixes and audio improvements.</p>
+          <div class="update-progress-wrap hidden mb-14" id="updateProgressWrap">
+            <div class="update-progress-bar" id="updateProgressBar"></div>
+          </div>
+          <div class="calib-actions" style="grid-template-columns: 1fr 1fr;">
+            <button type="button" class="btn btn-secondary btn-sm" id="laterUpdateBtn">Later</button>
+            <button type="button" class="btn btn-primary btn-sm" id="installUpdateBtn">Update Now</button>
           </div>
         </div>
       </div>
