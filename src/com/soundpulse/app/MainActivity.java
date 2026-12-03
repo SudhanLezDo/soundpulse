@@ -11,10 +11,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
-import android.media.AudioAttributes;
-import android.media.AudioFormat;
 import android.media.AudioManager;
-import android.media.AudioTrack;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Window;
@@ -24,13 +22,15 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import org.json.JSONObject;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 public class MainActivity extends Activity {
     private WebView webView;
     private boolean pageLoaded = false;
-    private volatile boolean calibTonePlaying = false;
-    private volatile String calibToneMode = "voice";
-    private Thread calibThread = null;
 
     private final BroadcastReceiver deviceReceiver = new BroadcastReceiver() {
         @Override
@@ -101,17 +101,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        stopCalibToneInternal();
         try { unregisterReceiver(deviceReceiver); } catch (Throwable ignored) {}
         super.onDestroy();
-    }
-
-    private void stopCalibToneInternal() {
-        calibTonePlaying = false;
-        if (calibThread != null) {
-            try { calibThread.join(250); } catch (InterruptedException ignored) {}
-            calibThread = null;
-        }
     }
 
     private boolean isSystemDarkMode() {
@@ -224,10 +215,6 @@ public class MainActivity extends Activity {
                 obj.put("deviceKey", snap.key);
                 obj.put("deviceName", displayName);
                 obj.put("isHeadphone", snap.isHeadphone);
-                obj.put("running", AudioEngineService.isRunning);
-                obj.put("dpAttached", AudioEngineService.dpAttached);
-                obj.put("leAttached", AudioEngineService.leAttached);
-                obj.put("error", AudioEngineService.lastError);
                 obj.put("profile", prof);
                 return obj.toString();
             } catch (Exception e) {
@@ -236,7 +223,7 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void applyDeviceSettings(String deviceKey, String deviceName, boolean enabled, float leftDb, float rightDb, float boostDb, float leftClarityDb, float rightClarityDb, boolean limiterOn, String preset) {
+        public void applyDeviceSettings(String deviceKey, String deviceName, boolean enabled, float balanceDb, float boostDb, int dialogueLevel, boolean limiterOn, String preset) {
             if (deviceKey == null || "speaker".equals(deviceKey)) return;
             Intent svc = new Intent(MainActivity.this, AudioEngineService.class);
             svc.setAction(AudioEngineService.ACTION_APPLY);
@@ -244,11 +231,9 @@ public class MainActivity extends Activity {
             svc.putExtra("deviceKey", deviceKey);
             svc.putExtra("deviceName", deviceName);
             svc.putExtra("enabled", enabled);
-            svc.putExtra("leftDb", leftDb);
-            svc.putExtra("rightDb", rightDb);
+            svc.putExtra("balanceDb", balanceDb);
             svc.putExtra("boostDb", boostDb);
-            svc.putExtra("leftClarityDb", leftClarityDb);
-            svc.putExtra("rightClarityDb", rightClarityDb);
+            svc.putExtra("dialogueLevel", dialogueLevel);
             svc.putExtra("limiter", limiterOn);
             svc.putExtra("preset", preset);
             startForegroundService(svc);
@@ -298,15 +283,15 @@ public class MainActivity extends Activity {
         public void downloadAndInstallUpdate(final String apkUrl) {
             new Thread(() -> {
                 try {
-                    java.net.URL u = new java.net.URL(apkUrl);
-                    java.net.HttpURLConnection conn = (java.net.HttpURLConnection) u.openConnection();
+                    URL u = new URL(apkUrl);
+                    HttpURLConnection conn = (HttpURLConnection) u.openConnection();
                     conn.setInstanceFollowRedirects(true);
                     conn.setConnectTimeout(12000);
                     conn.setReadTimeout(25000);
                     int total = conn.getContentLength();
-                    java.io.File outFile = new java.io.File(getCacheDir(), "SoundPulse-update.apk");
-                    try (java.io.InputStream is = conn.getInputStream();
-                         java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
+                    File outFile = new File(getCacheDir(), "SoundPulse-update.apk");
+                    try (InputStream is = conn.getInputStream();
+                         FileOutputStream fos = new FileOutputStream(outFile)) {
                         byte[] buf = new byte[8192];
                         int read;
                         long downloaded = 0;
@@ -327,7 +312,7 @@ public class MainActivity extends Activity {
                         }
                     }
                     runOnUiThread(() -> {
-                        android.net.Uri apkUri = android.net.Uri.parse("content://com.soundpulse.app.apkprovider/update.apk");
+                        Uri apkUri = Uri.parse("content://com.soundpulse.app.apkprovider/update.apk");
                         Intent install = new Intent(Intent.ACTION_VIEW);
                         install.setDataAndType(apkUri, "application/vnd.android.package-archive");
                         install.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -340,75 +325,6 @@ public class MainActivity extends Activity {
                     ));
                 }
             }).start();
-        }
-
-        @JavascriptInterface
-        public void startCalibrationTone(final String mode) {
-            calibToneMode = mode != null ? mode : "voice";
-            if (calibTonePlaying) return;
-            calibTonePlaying = true;
-            calibThread = new Thread(() -> {
-                AudioTrack track = null;
-                try {
-                    int sampleRate = 44100;
-                    int minBuf = AudioTrack.getMinBufferSize(
-                        sampleRate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT
-                    );
-                    track = new AudioTrack.Builder()
-                        .setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build())
-                        .setAudioFormat(new AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                            .build())
-                        .setBufferSizeInBytes(Math.max(minBuf, 8192))
-                        .setTransferMode(AudioTrack.MODE_STREAM)
-                        .build();
-                    track.play();
-                    Intent reg = new Intent(MainActivity.this, AudioEngineService.class);
-                    reg.setAction(AudioEngineService.ACTION_REGISTER_SESSION);
-                    reg.putExtra("sessionId", track.getAudioSessionId());
-                    startForegroundService(reg);
-
-                    int chunkFrames = 2048;
-                    short[] buf = new short[chunkFrames * 2];
-                    long sampleIdx = 0;
-                    while (calibTonePlaying) {
-                        boolean isClarity = "clarity".equals(calibToneMode);
-                        for (int i = 0; i < chunkFrames; i++) {
-                            double t = (double) sampleIdx / sampleRate;
-                            double sig;
-                            if (isClarity) {
-                                // Gentle 2.8 kHz speech clarity tone
-                                sig = Math.sin(2.0 * Math.PI * 2800.0 * t) * 7500.0;
-                            } else {
-                                // Warm voice-band dual tone (330 Hz + 660 Hz)
-                                sig = (Math.sin(2.0 * Math.PI * 330.0 * t) * 0.65
-                                    + Math.sin(2.0 * Math.PI * 660.0 * t) * 0.35) * 9500.0;
-                            }
-                            short s = (short) sig;
-                            buf[i * 2] = s;
-                            buf[i * 2 + 1] = s;
-                            sampleIdx++;
-                        }
-                        track.write(buf, 0, buf.length);
-                    }
-                } catch (Throwable ignored) {
-                } finally {
-                    if (track != null) {
-                        try { track.stop(); track.release(); } catch (Throwable ignored) {}
-                    }
-                }
-            });
-            calibThread.start();
-        }
-
-        @JavascriptInterface
-        public void stopCalibrationTone() {
-            stopCalibToneInternal();
         }
 
         @JavascriptInterface
@@ -427,52 +343,6 @@ public class MainActivity extends Activity {
             int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
             int target = Math.max(0, Math.min(max, Math.round((pct / 100f) * max)));
             am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
-        }
-
-        @JavascriptInterface
-        public void playTestTone(final String channel) {
-            new Thread(() -> {
-                try {
-                    int sampleRate = 44100;
-                    double durationSec = 0.7;
-                    int numFrames = (int) (sampleRate * durationSec);
-                    short[] samples = new short[numFrames * 2];
-                    double freq = "right".equals(channel) ? 523.25 : 440.0;
-                    boolean playLeft = "left".equals(channel) || "stereo".equals(channel);
-                    boolean playRight = "right".equals(channel) || "stereo".equals(channel);
-
-                    for (int i = 0; i < numFrames; i++) {
-                        double env = Math.min(1.0, i / 1200.0) * Math.min(1.0, (numFrames - i) / 1500.0);
-                        short val = (short) (Math.sin(2.0 * Math.PI * freq * i / sampleRate) * 14000 * env);
-                        samples[i * 2] = playLeft ? val : 0;
-                        samples[i * 2 + 1] = playRight ? val : 0;
-                    }
-
-                    AudioTrack track = new AudioTrack.Builder()
-                        .setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build())
-                        .setAudioFormat(new AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                            .build())
-                        .setBufferSizeInBytes(samples.length * 2)
-                        .setTransferMode(AudioTrack.MODE_STATIC)
-                        .build();
-
-                    track.write(samples, 0, samples.length);
-                    Intent reg = new Intent(MainActivity.this, AudioEngineService.class);
-                    reg.setAction(AudioEngineService.ACTION_REGISTER_SESSION);
-                    reg.putExtra("sessionId", track.getAudioSessionId());
-                    startForegroundService(reg);
-                    track.play();
-                    Thread.sleep(780);
-                    track.stop();
-                    track.release();
-                } catch (Throwable ignored) {}
-            }).start();
         }
     }
 }
