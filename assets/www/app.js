@@ -2,8 +2,8 @@
   const $ = (id) => document.getElementById(id);
   const THEME_KEY = 'soundpulse_theme_v1';
   const UPDATE_URL = 'https://soundpulse-updates.vercel.app/version.json';
-  const APP_VERSION_CODE = 6;
-  const APP_VERSION_NAME = '1.2.3';
+  const APP_VERSION_CODE = 8;
+  const APP_VERSION_NAME = '1.2.5';
 
   const state = {
     deviceKey: 'speaker',
@@ -196,8 +196,8 @@
       if (atTop || atBottom) {
         osActive = true;
         const dir = atTop ? 1 : -1;
-        const damped = Math.round(Math.pow(Math.abs(dy), 0.72) * 0.65) * dir;
-        const clamped = Math.max(-60, Math.min(60, damped));
+        const damped = Math.round(Math.pow(Math.abs(dy), 0.65) * 0.5) * dir;
+        const clamped = Math.max(-42, Math.min(42, damped));
         wrapper.style.transform = `translate3d(0, ${clamped}px, 0)`;
       } else if (osActive) {
         osActive = false;
