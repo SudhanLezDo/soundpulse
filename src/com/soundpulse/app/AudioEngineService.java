@@ -24,14 +24,12 @@ import android.os.Looper;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
 
 public class AudioEngineService extends Service {
     public static final String CHANNEL_ID = "soundpulse_engine";
     public static final String ACTION_APPLY = "com.soundpulse.app.APPLY";
     public static final String ACTION_STOP = "com.soundpulse.app.STOP";
-    public static final String ACTION_REGISTER_SESSION = "com.soundpulse.app.REGISTER_SESSION";
     public static final String ACTION_DEVICE_CHANGED = "com.soundpulse.app.DEVICE_CHANGED";
     public static final String PREFS_NAME = "soundpulse_profiles";
 
@@ -42,14 +40,12 @@ public class AudioEngineService extends Service {
     public static volatile String currentDeviceKey = "speaker";
     public static volatile String currentDeviceName = "Phone Speaker";
     public static volatile String lastError = "";
-    public static volatile int activeSessionsCount = 0;
 
     private static class SessionEffects {
         DynamicsProcessing dp;
         LoudnessEnhancer le;
     }
 
-    // Keyed by audioSessionId (0 = global output mix, >0 = specific app playback session)
     private final Map<Integer, SessionEffects> sessionMap = new HashMap<>();
     private AudioManager audioManager;
     private AudioDeviceCallback deviceCallback;
@@ -121,18 +117,20 @@ public class AudioEngineService extends Service {
         try {
             if (raw != null) obj = new JSONObject(raw);
             if (!obj.has("enabled")) obj.put("enabled", true);
-            if (!obj.has("leftDb")) obj.put("leftDb", 0.0);
-            if (!obj.has("rightDb")) obj.put("rightDb", 0.0);
+            if (!obj.has("balanceDb")) {
+                double legacyDiff = obj.optDouble("rightDb", 0.0) - obj.optDouble("leftDb", 0.0);
+                double clamped = Math.max(-5.0, Math.min(5.0, Math.round(legacyDiff * 10.0) / 10.0));
+                obj.put("balanceDb", clamped);
+            }
             if (!obj.has("boostDb")) obj.put("boostDb", 0.0);
-            if (!obj.has("leftClarityDb")) obj.put("leftClarityDb", obj.optDouble("clarityDb", 0.0));
-            if (!obj.has("rightClarityDb")) obj.put("rightClarityDb", 0.0);
+            if (!obj.has("dialogueLevel")) obj.put("dialogueLevel", 0);
             if (!obj.has("limiter")) obj.put("limiter", true);
             if (!obj.has("preset")) obj.put("preset", "balanced");
         } catch (Exception ignored) {}
         return obj;
     }
 
-    public static void saveProfile(Context ctx, String deviceKey, String deviceName, boolean enabled, float leftDb, float rightDb, float boostDb, float leftClarityDb, float rightClarityDb, boolean limiter, String preset) {
+    public static void saveProfile(Context ctx, String deviceKey, String deviceName, boolean enabled, float balanceDb, float boostDb, int dialogueLevel, boolean limiter, String preset) {
         if (deviceKey == null || "speaker".equals(deviceKey)) return;
         try {
             JSONObject existing = loadProfile(ctx, deviceKey);
@@ -140,15 +138,14 @@ public class AudioEngineService extends Service {
                 ? existing.optString("deviceName")
                 : (deviceName != null ? deviceName : deviceKey);
 
+            float clampedBal = Math.max(-5.0f, Math.min(5.0f, Math.round(balanceDb * 10f) / 10f));
             JSONObject obj = new JSONObject();
             obj.put("deviceKey", deviceKey);
             obj.put("deviceName", finalName);
             obj.put("enabled", enabled);
-            obj.put("leftDb", leftDb);
-            obj.put("rightDb", rightDb);
+            obj.put("balanceDb", clampedBal);
             obj.put("boostDb", boostDb);
-            obj.put("leftClarityDb", leftClarityDb);
-            obj.put("rightClarityDb", rightClarityDb);
+            obj.put("dialogueLevel", Math.max(0, Math.min(3, dialogueLevel)));
             obj.put("limiter", limiter);
             obj.put("preset", preset != null ? preset : "");
             obj.put("updatedAt", System.currentTimeMillis());
@@ -196,8 +193,6 @@ public class AudioEngineService extends Service {
     public void onCreate() {
         super.onCreate();
         createChannel();
-
-        // Always track global mix (0)
         sessionMap.put(0, new SessionEffects());
 
         audioManager = getSystemService(AudioManager.class);
@@ -216,7 +211,6 @@ public class AudioEngineService extends Service {
             audioManager.registerAudioDeviceCallback(deviceCallback, new Handler(Looper.getMainLooper()));
         }
 
-        // Listen for Spotify, YouTube, Apple Music, etc. opening/closing audio sessions (essential on Oppo/ColorOS!)
         sessionReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
@@ -233,7 +227,6 @@ public class AudioEngineService extends Service {
                 } else if (AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION.equals(action)) {
                     SessionEffects se = sessionMap.remove(sessionId);
                     releaseSessionEffects(se);
-                    activeSessionsCount = Math.max(0, sessionMap.size() - 1);
                 }
             }
         };
@@ -257,26 +250,17 @@ public class AudioEngineService extends Service {
             return START_NOT_STICKY;
         }
 
-        if (intent != null && ACTION_REGISTER_SESSION.equals(intent.getAction())) {
-            int sid = intent.getIntExtra("sessionId", 0);
-            if (sid > 0 && !sessionMap.containsKey(sid)) {
-                sessionMap.put(sid, new SessionEffects());
-            }
-        }
-
         if (intent != null && intent.hasExtra("deviceKey") && intent.getBooleanExtra("fromUi", false)) {
             String key = intent.getStringExtra("deviceKey");
             String name = intent.getStringExtra("deviceName");
             boolean enabled = intent.getBooleanExtra("enabled", true);
-            float leftDb = intent.getFloatExtra("leftDb", 0f);
-            float rightDb = intent.getFloatExtra("rightDb", 0f);
+            float balanceDb = intent.getFloatExtra("balanceDb", 0f);
             float boostDb = intent.getFloatExtra("boostDb", 0f);
-            float leftClarityDb = intent.getFloatExtra("leftClarityDb", 0f);
-            float rightClarityDb = intent.getFloatExtra("rightClarityDb", 0f);
+            int dialogueLevel = intent.getIntExtra("dialogueLevel", 0);
             boolean limiterOn = intent.getBooleanExtra("limiter", true);
             String preset = intent.getStringExtra("preset");
             if (key != null && !"speaker".equals(key)) {
-                saveProfile(this, key, name, enabled, leftDb, rightDb, boostDb, leftClarityDb, rightClarityDb, limiterOn, preset);
+                saveProfile(this, key, name, enabled, balanceDb, boostDb, dialogueLevel, limiterOn, preset);
             }
         }
 
@@ -301,28 +285,26 @@ public class AudioEngineService extends Service {
             currentDeviceName = displayName;
 
             boolean enabled = prof.optBoolean("enabled", true);
-            float leftDb = (float) prof.optDouble("leftDb", 0.0);
-            float rightDb = (float) prof.optDouble("rightDb", 0.0);
+            float balanceDb = (float) prof.optDouble("balanceDb", 0.0);
             float boostDb = (float) prof.optDouble("boostDb", 0.0);
-            float leftClarityDb = (float) prof.optDouble("leftClarityDb", 0.0);
-            float rightClarityDb = (float) prof.optDouble("rightClarityDb", 0.0);
+            int dialogueLevel = prof.optInt("dialogueLevel", 0);
             boolean limiterOn = prof.optBoolean("limiter", true);
 
             if (!enabled) {
                 bypassAllEffects();
                 startForegroundWithNotif(displayName + " · Paused");
             } else {
-                applyEffectsToAllSessions(leftDb, rightDb, boostDb, leftClarityDb, rightClarityDb, limiterOn);
+                applyEffectsToAllSessions(balanceDb, boostDb, dialogueLevel, limiterOn);
+                String balStr = Math.abs(balanceDb) < 0.05f ? "Center" : String.format(java.util.Locale.US, "%+.1f dB", balanceDb);
                 String summary = String.format(
                     java.util.Locale.US,
-                    "%s · L %+.1f / R %+.1f dB · Boost +%d dB",
-                    displayName, leftDb, rightDb, Math.round(boostDb)
+                    "%s · Bal %s · Boost +%d dB",
+                    displayName, balStr, Math.round(boostDb)
                 );
                 startForegroundWithNotif(summary);
             }
         }
 
-        activeSessionsCount = Math.max(0, sessionMap.size() - 1);
         Intent bcast = new Intent(ACTION_DEVICE_CHANGED);
         bcast.setPackage(getPackageName());
         sendBroadcast(bcast);
@@ -357,10 +339,15 @@ public class AudioEngineService extends Service {
         }
     }
 
-    private void applyEffectsToAllSessions(float leftDb, float rightDb, float boostDb, float leftClarityDb, float rightClarityDb, boolean limiterOn) {
+    private void applyEffectsToAllSessions(float balanceDb, float boostDb, int dialogueLevel, boolean limiterOn) {
         lastError = "";
         boolean anyDp = false;
         boolean anyLe = false;
+
+        // Constant-loudness symmetric pan: total volume stays matched to Center
+        float clampedBal = Math.max(-5.0f, Math.min(5.0f, balanceDb));
+        float leftDb = -clampedBal / 2.0f;
+        float rightDb = clampedBal / 2.0f;
 
         for (Map.Entry<Integer, SessionEffects> entry : sessionMap.entrySet()) {
             int sid = entry.getKey();
@@ -376,9 +363,9 @@ public class AudioEngineService extends Service {
                         DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                         2,
                         false, 0,
-                        false, 0,
-                        true, 3,
-                        true
+                        true, 3,   // 3-band MBC for Prime Video-style Dialogue Boost
+                        true, 3,   // 3-band PostEq for vocal presence contour
+                        true       // Peak Limiter
                     );
                     se.dp = new DynamicsProcessing(0, sid, cfg.build());
                 }
@@ -386,16 +373,25 @@ public class AudioEngineService extends Service {
                 se.dp.setInputGainbyChannel(0, leftDb);
                 se.dp.setInputGainbyChannel(1, rightDb);
 
-                float[] freqs = new float[]{1000f, 2500f, 4500f};
-                float[] weights = new float[]{0.45f, 1.0f, 0.85f};
-                DynamicsProcessing.Eq leftEq = new DynamicsProcessing.Eq(true, leftClarityDb > 0.05f, 3);
-                DynamicsProcessing.Eq rightEq = new DynamicsProcessing.Eq(true, rightClarityDb > 0.05f, 3);
-                for (int b = 0; b < 3; b++) {
-                    leftEq.setBand(b, new DynamicsProcessing.EqBand(true, freqs[b], leftClarityDb * weights[b]));
-                    rightEq.setBand(b, new DynamicsProcessing.EqBand(true, freqs[b], rightClarityDb * weights[b]));
-                }
-                se.dp.setPostEqByChannelIndex(0, leftEq);
-                se.dp.setPostEqByChannelIndex(1, rightEq);
+                // Prime Video-style Dialogue Boost (0=Off, 1=Low, 2=Medium, 3=High)
+                boolean dlgOn = dialogueLevel > 0;
+                float thresh = dialogueLevel == 1 ? -24f : dialogueLevel == 2 ? -28f : -32f;
+                float ratio = dialogueLevel == 1 ? 2.0f : dialogueLevel == 2 ? 2.6f : 3.2f;
+                float vocalPostGain = dialogueLevel == 1 ? 2.0f : dialogueLevel == 2 ? 3.5f : 5.0f;
+                float bassTrim = dialogueLevel == 1 ? -1.0f : dialogueLevel == 2 ? -2.0f : -3.0f;
+                float eqPresence = dialogueLevel == 1 ? 1.5f : dialogueLevel == 2 ? 2.8f : 4.0f;
+
+                DynamicsProcessing.Mbc mbc = new DynamicsProcessing.Mbc(true, dlgOn, 3);
+                mbc.setBand(0, new DynamicsProcessing.MbcBand(dlgOn, 250f, 15f, 150f, 1.4f, -20f, 6f, -90f, 1f, 0f, bassTrim));
+                mbc.setBand(1, new DynamicsProcessing.MbcBand(dlgOn, 3200f, 8f, 120f, ratio, thresh, 6f, -90f, 1f, 0f, vocalPostGain));
+                mbc.setBand(2, new DynamicsProcessing.MbcBand(dlgOn, 20000f, 12f, 120f, 1.5f, -22f, 6f, -90f, 1f, 0f, 0f));
+                se.dp.setMbcAllChannelsTo(mbc);
+
+                DynamicsProcessing.Eq eq = new DynamicsProcessing.Eq(true, dlgOn, 3);
+                eq.setBand(0, new DynamicsProcessing.EqBand(dlgOn, 150f, bassTrim));
+                eq.setBand(1, new DynamicsProcessing.EqBand(dlgOn, 1800f, eqPresence));
+                eq.setBand(2, new DynamicsProcessing.EqBand(dlgOn, 3200f, eqPresence * 0.85f));
+                se.dp.setPostEqAllChannelsTo(eq);
 
                 DynamicsProcessing.Limiter limiter = new DynamicsProcessing.Limiter(
                     true, limiterOn, 0, 1.0f, 60.0f, 4.0f, -0.5f, 0.0f
@@ -468,9 +464,8 @@ public class AudioEngineService extends Service {
     private void releaseAllEffects() {
         dpAttached = false;
         leAttached = false;
-        Iterator<Map.Entry<Integer, SessionEffects>> it = sessionMap.entrySet().iterator();
-        while (it.hasNext()) {
-            releaseSessionEffects(it.next().getValue());
+        for (SessionEffects se : sessionMap.values()) {
+            releaseSessionEffects(se);
         }
     }
 
@@ -480,7 +475,7 @@ public class AudioEngineService extends Service {
             "SoundPulse Audio Engine",
             NotificationManager.IMPORTANCE_LOW
         );
-        ch.setDescription("Applies per-headphone channel balance & volume boost.");
+        ch.setDescription("Applies per-headphone channel balance, dialogue boost & volume boost.");
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) nm.createNotificationChannel(ch);
     }
