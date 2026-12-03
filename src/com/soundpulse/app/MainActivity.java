@@ -223,7 +223,7 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void applyDeviceSettings(String deviceKey, String deviceName, boolean enabled, float balanceDb, float boostDb, int dialogueLevel, boolean limiterOn, String preset) {
+        public void applyDeviceSettings(String deviceKey, String deviceName, boolean enabled, float balanceDb, float boostDb, boolean limiterOn, String preset) {
             if (deviceKey == null || "speaker".equals(deviceKey)) return;
             Intent svc = new Intent(MainActivity.this, AudioEngineService.class);
             svc.setAction(AudioEngineService.ACTION_APPLY);
@@ -233,7 +233,6 @@ public class MainActivity extends Activity {
             svc.putExtra("enabled", enabled);
             svc.putExtra("balanceDb", balanceDb);
             svc.putExtra("boostDb", boostDb);
-            svc.putExtra("dialogueLevel", dialogueLevel);
             svc.putExtra("limiter", limiterOn);
             svc.putExtra("preset", preset);
             startForegroundService(svc);
