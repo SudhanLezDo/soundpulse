@@ -44,6 +44,7 @@ public class AudioEngineService extends Service {
     private static class SessionEffects {
         DynamicsProcessing dp;
         LoudnessEnhancer le;
+        boolean dpHasLimiter = false;
     }
 
     private final Map<Integer, SessionEffects> sessionMap = new HashMap<>();
@@ -273,7 +274,7 @@ public class AudioEngineService extends Service {
         isHeadphoneConnected = snap.isHeadphone;
 
         if (!snap.isHeadphone) {
-            bypassAllEffects();
+            releaseAllEffects();
             startForegroundWithNotif("Waiting for headphones…");
         } else {
             JSONObject prof = loadProfile(this, snap.key);
@@ -287,7 +288,7 @@ public class AudioEngineService extends Service {
             boolean limiterOn = prof.optBoolean("limiter", true);
 
             if (!enabled) {
-                bypassAllEffects();
+                releaseAllEffects();
                 startForegroundWithNotif(displayName + " · Paused");
             } else {
                 applyEffectsToAllSessions(balanceDb, boostDb, limiterOn);
@@ -340,8 +341,17 @@ public class AudioEngineService extends Service {
         boolean anyDp = false;
         boolean anyLe = false;
 
-        // Constant-loudness symmetric pan (-10.0 to +10.0 dB => -5.0 to +5.0 dB per ear)
         float clampedBal = Math.max(-10.0f, Math.min(10.0f, balanceDb));
+        boolean needBalance = Math.abs(clampedBal) >= 0.05f;
+        boolean needBoost = boostDb > 0.05f;
+
+        // If at Center (0.0 dB) AND 0 dB boost, release all DSP effects so native sound / Dolby / OReality is 100% untouched
+        if (!needBalance && !needBoost) {
+            releaseAllEffects();
+            return;
+        }
+
+        // Constant-loudness symmetric pan (-10.0 to +10.0 dB => -5.0 to +5.0 dB per ear)
         float leftDb = -clampedBal / 2.0f;
         float rightDb = clampedBal / 2.0f;
 
@@ -353,34 +363,50 @@ public class AudioEngineService extends Service {
                 entry.setValue(se);
             }
 
+            // Only attach DynamicsProcessing when balance != 0 (pure gain only — NO PreEq, NO Mbc, NO PostEq!)
+            // Limiter only enabled when boosting volume (> 0 dB) so normal dynamics/bass are never squashed
             try {
-                if (se.dp == null) {
-                    DynamicsProcessing.Config.Builder cfg = new DynamicsProcessing.Config.Builder(
-                        DynamicsProcessing.VARIANT_FAVOR_TIME_RESOLUTION,
-                        2,
-                        false, 0,
-                        false, 0,
-                        false, 0,
-                        true
-                    );
-                    se.dp = new DynamicsProcessing(0, sid, cfg.build());
-                }
-                se.dp.setEnabled(true);
-                se.dp.setInputGainbyChannel(0, leftDb);
-                se.dp.setInputGainbyChannel(1, rightDb);
+                if (needBalance) {
+                    boolean wantLimiter = needBoost && limiterOn;
+                    if (se.dp != null && se.dpHasLimiter != wantLimiter) {
+                        se.dp.setEnabled(false);
+                        se.dp.release();
+                        se.dp = null;
+                    }
+                    if (se.dp == null) {
+                        DynamicsProcessing.Config.Builder cfg = new DynamicsProcessing.Config.Builder(
+                            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                            2,
+                            false, 0,
+                            false, 0,
+                            false, 0,
+                            wantLimiter
+                        );
+                        se.dp = new DynamicsProcessing(0, sid, cfg.build());
+                        se.dpHasLimiter = wantLimiter;
+                    }
+                    se.dp.setEnabled(true);
+                    se.dp.setInputGainbyChannel(0, leftDb);
+                    se.dp.setInputGainbyChannel(1, rightDb);
 
-                DynamicsProcessing.Limiter limiter = new DynamicsProcessing.Limiter(
-                    true, limiterOn, 0, 1.0f, 60.0f, 4.0f, -0.5f, 0.0f
-                );
-                se.dp.setLimiterAllChannelsTo(limiter);
-                anyDp = true;
+                    if (wantLimiter) {
+                        DynamicsProcessing.Limiter limiter = new DynamicsProcessing.Limiter(
+                            true, true, 0, 1.0f, 60.0f, 4.0f, -0.5f, 0.0f
+                        );
+                        se.dp.setLimiterAllChannelsTo(limiter);
+                    }
+                    anyDp = true;
+                } else if (se.dp != null) {
+                    se.dp.setEnabled(false);
+                    se.dp.release();
+                    se.dp = null;
+                }
             } catch (Throwable t) {
                 if (sid == 0 && lastError.isEmpty()) {
                     lastError = t.getClass().getSimpleName() + ": " + t.getMessage();
                 }
             }
 
-            // Only attach LoudnessEnhancer when boostDb > 0 so it never contends with DynamicsProcessing
             try {
                 int millibels = Math.max(0, Math.min(2000, Math.round(boostDb * 100f)));
                 if (millibels > 0) {
@@ -404,27 +430,6 @@ public class AudioEngineService extends Service {
 
         dpAttached = anyDp;
         leAttached = anyLe;
-    }
-
-    private void bypassAllEffects() {
-        dpAttached = false;
-        leAttached = false;
-        for (SessionEffects se : sessionMap.values()) {
-            if (se == null) continue;
-            try {
-                if (se.dp != null) {
-                    se.dp.setInputGainAllChannelsTo(0f);
-                    se.dp.setEnabled(false);
-                }
-            } catch (Throwable ignored) {}
-            try {
-                if (se.le != null) {
-                    se.le.setEnabled(false);
-                    se.le.release();
-                    se.le = null;
-                }
-            } catch (Throwable ignored) {}
-        }
     }
 
     private void releaseSessionEffects(SessionEffects se) {
