@@ -5,13 +5,16 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.media.audiofx.AudioEffect;
 import android.media.audiofx.DynamicsProcessing;
 import android.media.audiofx.LoudnessEnhancer;
 import android.os.Build;
@@ -20,12 +23,15 @@ import android.os.IBinder;
 import android.os.Looper;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 
 public class AudioEngineService extends Service {
     public static final String CHANNEL_ID = "soundpulse_engine";
     public static final String ACTION_APPLY = "com.soundpulse.app.APPLY";
     public static final String ACTION_STOP = "com.soundpulse.app.STOP";
+    public static final String ACTION_REGISTER_SESSION = "com.soundpulse.app.REGISTER_SESSION";
     public static final String ACTION_DEVICE_CHANGED = "com.soundpulse.app.DEVICE_CHANGED";
     public static final String PREFS_NAME = "soundpulse_profiles";
 
@@ -36,11 +42,18 @@ public class AudioEngineService extends Service {
     public static volatile String currentDeviceKey = "speaker";
     public static volatile String currentDeviceName = "Phone Speaker";
     public static volatile String lastError = "";
+    public static volatile int activeSessionsCount = 0;
 
-    private DynamicsProcessing dynamicsProcessing;
-    private LoudnessEnhancer loudnessEnhancer;
+    private static class SessionEffects {
+        DynamicsProcessing dp;
+        LoudnessEnhancer le;
+    }
+
+    // Keyed by audioSessionId (0 = global output mix, >0 = specific app playback session)
+    private final Map<Integer, SessionEffects> sessionMap = new HashMap<>();
     private AudioManager audioManager;
     private AudioDeviceCallback deviceCallback;
+    private BroadcastReceiver sessionReceiver;
 
     public static class DeviceInfoSnapshot {
         public final String key;
@@ -76,14 +89,23 @@ public class AudioEngineService extends Service {
         }
 
         if (bt != null) {
-            String prod = bt.getProductName() != null ? bt.getProductName().toString().trim() : "Bluetooth Audio";
-            if (prod.isEmpty()) prod = "Bluetooth Headphones";
-            String addr = bt.getAddress() != null ? bt.getAddress().trim() : "";
+            String prod = "Bluetooth Headphones";
+            try {
+                CharSequence pn = bt.getProductName();
+                if (pn != null && !pn.toString().trim().isEmpty()) prod = pn.toString().trim();
+            } catch (Throwable ignored) {}
+            String addr = "";
+            try {
+                if (bt.getAddress() != null) addr = bt.getAddress().trim();
+            } catch (Throwable ignored) {}
             return new DeviceInfoSnapshot("bt:" + prod + ":" + addr, prod, true);
         }
         if (usb != null) {
-            String prod = usb.getProductName() != null ? usb.getProductName().toString().trim() : "USB Headphones";
-            if (prod.isEmpty()) prod = "USB Headphones";
+            String prod = "USB Headphones";
+            try {
+                CharSequence pn = usb.getProductName();
+                if (pn != null && !pn.toString().trim().isEmpty()) prod = pn.toString().trim();
+            } catch (Throwable ignored) {}
             return new DeviceInfoSnapshot("usb:" + prod, prod, true);
         }
         if (wired != null) {
@@ -97,9 +119,7 @@ public class AudioEngineService extends Service {
         String raw = sp.getString("prof_" + deviceKey, null);
         JSONObject obj = new JSONObject();
         try {
-            if (raw != null) {
-                obj = new JSONObject(raw);
-            }
+            if (raw != null) obj = new JSONObject(raw);
             if (!obj.has("enabled")) obj.put("enabled", true);
             if (!obj.has("leftDb")) obj.put("leftDb", 0.0);
             if (!obj.has("rightDb")) obj.put("rightDb", 0.0);
@@ -146,9 +166,7 @@ public class AudioEngineService extends Service {
             for (Map.Entry<String, ?> entry : sp.getAll().entrySet()) {
                 if (entry.getKey().startsWith("prof_") && entry.getValue() instanceof String) {
                     JSONObject obj = new JSONObject((String) entry.getValue());
-                    if (!obj.has("deviceKey")) {
-                        obj.put("deviceKey", entry.getKey().substring(5));
-                    }
+                    if (!obj.has("deviceKey")) obj.put("deviceKey", entry.getKey().substring(5));
                     arr.put(obj);
                 }
             }
@@ -178,6 +196,10 @@ public class AudioEngineService extends Service {
     public void onCreate() {
         super.onCreate();
         createChannel();
+
+        // Always track global mix (0)
+        sessionMap.put(0, new SessionEffects());
+
         audioManager = getSystemService(AudioManager.class);
         if (audioManager != null) {
             deviceCallback = new AudioDeviceCallback() {
@@ -193,16 +215,53 @@ public class AudioEngineService extends Service {
             };
             audioManager.registerAudioDeviceCallback(deviceCallback, new Handler(Looper.getMainLooper()));
         }
+
+        // Listen for Spotify, YouTube, Apple Music, etc. opening/closing audio sessions (essential on Oppo/ColorOS!)
+        sessionReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null) return;
+                String action = intent.getAction();
+                int sessionId = intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0);
+                if (sessionId <= 0) return;
+
+                if (AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION.equals(action)) {
+                    if (!sessionMap.containsKey(sessionId)) {
+                        sessionMap.put(sessionId, new SessionEffects());
+                    }
+                    syncActiveDeviceAndApply();
+                } else if (AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION.equals(action)) {
+                    SessionEffects se = sessionMap.remove(sessionId);
+                    releaseSessionEffects(se);
+                    activeSessionsCount = Math.max(0, sessionMap.size() - 1);
+                }
+            }
+        };
+        IntentFilter sf = new IntentFilter();
+        sf.addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION);
+        sf.addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(sessionReceiver, sf, Context.RECEIVER_EXPORTED);
+        } else {
+            registerReceiver(sessionReceiver, sf);
+        }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            releaseEffects();
+            releaseAllEffects();
             isRunning = false;
             stopForeground(true);
             stopSelf();
             return START_NOT_STICKY;
+        }
+
+        if (intent != null && ACTION_REGISTER_SESSION.equals(intent.getAction())) {
+            int sid = intent.getIntExtra("sessionId", 0);
+            if (sid > 0 && !sessionMap.containsKey(sid)) {
+                sessionMap.put(sid, new SessionEffects());
+            }
         }
 
         if (intent != null && intent.hasExtra("deviceKey") && intent.getBooleanExtra("fromUi", false)) {
@@ -233,7 +292,7 @@ public class AudioEngineService extends Service {
         isHeadphoneConnected = snap.isHeadphone;
 
         if (!snap.isHeadphone) {
-            bypassEffects();
+            bypassAllEffects();
             startForegroundWithNotif("Waiting for headphones…");
         } else {
             JSONObject prof = loadProfile(this, snap.key);
@@ -250,10 +309,10 @@ public class AudioEngineService extends Service {
             boolean limiterOn = prof.optBoolean("limiter", true);
 
             if (!enabled) {
-                bypassEffects();
+                bypassAllEffects();
                 startForegroundWithNotif(displayName + " · Paused");
             } else {
-                applyEffects(leftDb, rightDb, boostDb, leftClarityDb, rightClarityDb, limiterOn);
+                applyEffectsToAllSessions(leftDb, rightDb, boostDb, leftClarityDb, rightClarityDb, limiterOn);
                 String summary = String.format(
                     java.util.Locale.US,
                     "%s · L %+.1f / R %+.1f dB · Boost +%d dB",
@@ -263,6 +322,7 @@ public class AudioEngineService extends Service {
             }
         }
 
+        activeSessionsCount = Math.max(0, sessionMap.size() - 1);
         Intent bcast = new Intent(ACTION_DEVICE_CHANGED);
         bcast.setPackage(getPackageName());
         sendBroadcast(bcast);
@@ -297,93 +357,121 @@ public class AudioEngineService extends Service {
         }
     }
 
-    private void applyEffects(float leftDb, float rightDb, float boostDb, float leftClarityDb, float rightClarityDb, boolean limiterOn) {
+    private void applyEffectsToAllSessions(float leftDb, float rightDb, float boostDb, float leftClarityDb, float rightClarityDb, boolean limiterOn) {
         lastError = "";
-        try {
-            if (dynamicsProcessing == null) {
-                DynamicsProcessing.Config.Builder cfg = new DynamicsProcessing.Config.Builder(
-                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                    2,
-                    false, 0,
-                    false, 0,
-                    true, 3,
-                    true
+        boolean anyDp = false;
+        boolean anyLe = false;
+
+        for (Map.Entry<Integer, SessionEffects> entry : sessionMap.entrySet()) {
+            int sid = entry.getKey();
+            SessionEffects se = entry.getValue();
+            if (se == null) {
+                se = new SessionEffects();
+                entry.setValue(se);
+            }
+
+            try {
+                if (se.dp == null) {
+                    DynamicsProcessing.Config.Builder cfg = new DynamicsProcessing.Config.Builder(
+                        DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                        2,
+                        false, 0,
+                        false, 0,
+                        true, 3,
+                        true
+                    );
+                    se.dp = new DynamicsProcessing(0, sid, cfg.build());
+                }
+                se.dp.setEnabled(true);
+                se.dp.setInputGainbyChannel(0, leftDb);
+                se.dp.setInputGainbyChannel(1, rightDb);
+
+                float[] freqs = new float[]{1000f, 2500f, 4500f};
+                float[] weights = new float[]{0.45f, 1.0f, 0.85f};
+                DynamicsProcessing.Eq leftEq = new DynamicsProcessing.Eq(true, leftClarityDb > 0.05f, 3);
+                DynamicsProcessing.Eq rightEq = new DynamicsProcessing.Eq(true, rightClarityDb > 0.05f, 3);
+                for (int b = 0; b < 3; b++) {
+                    leftEq.setBand(b, new DynamicsProcessing.EqBand(true, freqs[b], leftClarityDb * weights[b]));
+                    rightEq.setBand(b, new DynamicsProcessing.EqBand(true, freqs[b], rightClarityDb * weights[b]));
+                }
+                se.dp.setPostEqByChannelIndex(0, leftEq);
+                se.dp.setPostEqByChannelIndex(1, rightEq);
+
+                DynamicsProcessing.Limiter limiter = new DynamicsProcessing.Limiter(
+                    true, limiterOn, 0, 1.0f, 60.0f, 4.0f, -0.5f, 0.0f
                 );
-                dynamicsProcessing = new DynamicsProcessing(0, 0, cfg.build());
+                se.dp.setLimiterAllChannelsTo(limiter);
+                anyDp = true;
+            } catch (Throwable t) {
+                if (sid == 0 && lastError.isEmpty()) {
+                    lastError = t.getClass().getSimpleName() + ": " + t.getMessage();
+                }
             }
-            dynamicsProcessing.setEnabled(true);
-            dynamicsProcessing.setInputGainbyChannel(0, leftDb);
-            dynamicsProcessing.setInputGainbyChannel(1, rightDb);
 
-            // Independent Left & Right Speech Clarity EQ (1 kHz, 2.5 kHz, 4.5 kHz)
-            float[] freqs = new float[]{1000f, 2500f, 4500f};
-            float[] weights = new float[]{0.45f, 1.0f, 0.85f};
-            DynamicsProcessing.Eq leftEq = new DynamicsProcessing.Eq(true, leftClarityDb > 0.05f, 3);
-            DynamicsProcessing.Eq rightEq = new DynamicsProcessing.Eq(true, rightClarityDb > 0.05f, 3);
-            for (int b = 0; b < 3; b++) {
-                leftEq.setBand(b, new DynamicsProcessing.EqBand(true, freqs[b], leftClarityDb * weights[b]));
-                rightEq.setBand(b, new DynamicsProcessing.EqBand(true, freqs[b], rightClarityDb * weights[b]));
+            try {
+                if (se.le == null) {
+                    se.le = new LoudnessEnhancer(sid);
+                }
+                int millibels = Math.max(0, Math.min(2000, Math.round(boostDb * 100f)));
+                se.le.setTargetGain(millibels);
+                se.le.setEnabled(millibels > 0);
+                anyLe = true;
+            } catch (Throwable t) {
+                if (sid == 0 && lastError.isEmpty()) {
+                    lastError = t.getClass().getSimpleName() + ": " + t.getMessage();
+                }
             }
-            dynamicsProcessing.setPostEqByChannelIndex(0, leftEq);
-            dynamicsProcessing.setPostEqByChannelIndex(1, rightEq);
-
-            DynamicsProcessing.Limiter limiter = new DynamicsProcessing.Limiter(
-                true, limiterOn, 0, 1.0f, 60.0f, 4.0f, -0.5f, 0.0f
-            );
-            dynamicsProcessing.setLimiterAllChannelsTo(limiter);
-            dpAttached = true;
-        } catch (Throwable t) {
-            dpAttached = false;
-            lastError = t.getClass().getSimpleName() + ": " + t.getMessage();
         }
 
-        try {
-            if (loudnessEnhancer == null) {
-                loudnessEnhancer = new LoudnessEnhancer(0);
-            }
-            int millibels = Math.max(0, Math.min(2000, Math.round(boostDb * 100f)));
-            loudnessEnhancer.setTargetGain(millibels);
-            loudnessEnhancer.setEnabled(millibels > 0);
-            leAttached = true;
-        } catch (Throwable t) {
-            leAttached = false;
-            if (lastError.isEmpty()) {
-                lastError = t.getClass().getSimpleName() + ": " + t.getMessage();
-            }
-        }
+        dpAttached = anyDp;
+        leAttached = anyLe;
     }
 
-    private void bypassEffects() {
+    private void bypassAllEffects() {
         dpAttached = false;
         leAttached = false;
+        for (SessionEffects se : sessionMap.values()) {
+            if (se == null) continue;
+            try {
+                if (se.dp != null) {
+                    se.dp.setInputGainAllChannelsTo(0f);
+                    se.dp.setEnabled(false);
+                }
+            } catch (Throwable ignored) {}
+            try {
+                if (se.le != null) {
+                    se.le.setTargetGain(0);
+                    se.le.setEnabled(false);
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private void releaseSessionEffects(SessionEffects se) {
+        if (se == null) return;
         try {
-            if (dynamicsProcessing != null) {
-                dynamicsProcessing.setInputGainAllChannelsTo(0f);
-                dynamicsProcessing.setEnabled(false);
+            if (se.dp != null) {
+                se.dp.setEnabled(false);
+                se.dp.release();
+                se.dp = null;
             }
         } catch (Throwable ignored) {}
         try {
-            if (loudnessEnhancer != null) {
-                loudnessEnhancer.setTargetGain(0);
-                loudnessEnhancer.setEnabled(false);
+            if (se.le != null) {
+                se.le.setEnabled(false);
+                se.le.release();
+                se.le = null;
             }
         } catch (Throwable ignored) {}
     }
 
-    private void releaseEffects() {
-        bypassEffects();
-        try {
-            if (dynamicsProcessing != null) {
-                dynamicsProcessing.release();
-                dynamicsProcessing = null;
-            }
-        } catch (Throwable ignored) {}
-        try {
-            if (loudnessEnhancer != null) {
-                loudnessEnhancer.release();
-                loudnessEnhancer = null;
-            }
-        } catch (Throwable ignored) {}
+    private void releaseAllEffects() {
+        dpAttached = false;
+        leAttached = false;
+        Iterator<Map.Entry<Integer, SessionEffects>> it = sessionMap.entrySet().iterator();
+        while (it.hasNext()) {
+            releaseSessionEffects(it.next().getValue());
+        }
     }
 
     private void createChannel() {
@@ -402,7 +490,10 @@ public class AudioEngineService extends Service {
         if (audioManager != null && deviceCallback != null) {
             audioManager.unregisterAudioDeviceCallback(deviceCallback);
         }
-        releaseEffects();
+        if (sessionReceiver != null) {
+            try { unregisterReceiver(sessionReceiver); } catch (Throwable ignored) {}
+        }
+        releaseAllEffects();
         isRunning = false;
         super.onDestroy();
     }
