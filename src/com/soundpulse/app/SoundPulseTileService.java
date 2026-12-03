@@ -31,7 +31,6 @@ public class SoundPulseTileService extends TileService {
             nextEnabled,
             (float) prof.optDouble("balanceDb", 0.0),
             (float) prof.optDouble("boostDb", 0.0),
-            prof.optInt("dialogueLevel", 0),
             prof.optBoolean("limiter", true),
             prof.optString("preset", "")
         );
