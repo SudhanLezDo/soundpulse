@@ -1,6 +1,9 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const THEME_KEY = 'soundpulse_theme_v1';
+  const UPDATE_URL = 'https://soundpulse-updates.vercel.app/version.json';
+  const APP_VERSION_CODE = 3;
+  const APP_VERSION_NAME = '1.2.0';
 
   const state = {
     deviceKey: 'speaker',
@@ -530,4 +533,76 @@
   }
   window.onAudioDeviceChanged();
   renderProfilesList();
+
+  // OTA In-App Updater (Vercel static endpoint: https://soundpulse-updates.vercel.app)
+  let pendingUpdateUrl = null;
+  const updateSheet = $('updateSheetBackdrop');
+
+  window.__onUpdateProgress = (pct) => {
+    $('updateProgressWrap')?.classList.remove('hidden');
+    if ($('updateProgressBar')) $('updateProgressBar').style.width = `${pct}%`;
+    if ($('installUpdateBtn')) $('installUpdateBtn').textContent = `Downloading ${pct}%`;
+  };
+  window.__onUpdateReady = () => {
+    if ($('installUpdateBtn')) {
+      $('installUpdateBtn').disabled = false;
+      $('installUpdateBtn').textContent = 'Install';
+    }
+  };
+  window.__onUpdateError = () => {
+    if ($('installUpdateBtn')) {
+      $('installUpdateBtn').disabled = false;
+      $('installUpdateBtn').textContent = 'Retry';
+    }
+    if ($('updateStatusText')) $('updateStatusText').textContent = 'Download failed. Check internet.';
+  };
+
+  async function checkForUpdate(manual = false) {
+    const statusEl = $('updateStatusText');
+    if (manual && statusEl) statusEl.textContent = 'Checking for updates…';
+    try {
+      const res = await fetch(`${UPDATE_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const currentCode = window.SoundBridge?.getAppVersionCode
+        ? Number(window.SoundBridge.getAppVersionCode())
+        : APP_VERSION_CODE;
+      if (Number(data.versionCode) > currentCode) {
+        pendingUpdateUrl = data.apkUrl?.startsWith('http')
+          ? data.apkUrl
+          : `https://soundpulse-updates.vercel.app${data.apkUrl || '/SoundPulse.apk'}`;
+        if ($('updateVersionPill')) $('updateVersionPill').textContent = `v${data.versionName || 'New'}`;
+        if ($('updateNotesText')) $('updateNotesText').textContent = data.notes || 'New update available.';
+        $('updateProgressWrap')?.classList.add('hidden');
+        if ($('installUpdateBtn')) {
+          $('installUpdateBtn').disabled = false;
+          $('installUpdateBtn').textContent = 'Update Now';
+        }
+        updateSheet?.classList.remove('hidden');
+        if (statusEl) statusEl.textContent = `Update available: v${data.versionName}`;
+      } else if (statusEl) {
+        statusEl.textContent = manual ? 'You are on the latest version' : `v${APP_VERSION_NAME} · Up to date`;
+      }
+    } catch {
+      if (statusEl) statusEl.textContent = manual ? 'Could not reach update server' : `v${APP_VERSION_NAME}`;
+    }
+  }
+
+  $('checkUpdateBtn')?.addEventListener('click', () => checkForUpdate(true));
+  $('closeUpdateSheetBtn')?.addEventListener('click', () => updateSheet?.classList.add('hidden'));
+  $('laterUpdateBtn')?.addEventListener('click', () => updateSheet?.classList.add('hidden'));
+  updateSheet?.addEventListener('click', (e) => { if (e.target === updateSheet) updateSheet.classList.add('hidden'); });
+  $('installUpdateBtn')?.addEventListener('click', () => {
+    if (!pendingUpdateUrl) return;
+    if (window.SoundBridge?.downloadAndInstallUpdate) {
+      $('installUpdateBtn').disabled = true;
+      $('installUpdateBtn').textContent = 'Starting…';
+      window.SoundBridge.downloadAndInstallUpdate(pendingUpdateUrl);
+    } else {
+      window.open(pendingUpdateUrl, '_blank');
+    }
+  });
+
+  if ($('appVersionLabel')) $('appVersionLabel').textContent = `SoundPulse v${APP_VERSION_NAME}`;
+  setTimeout(() => checkForUpdate(false), 2500);
 })();
