@@ -1,6 +1,6 @@
 {
-  "versionCode": 6,
-  "versionName": "1.2.3",
-  "notes": "Remove Dialogue Boost, expand Channel Balance to -10 to +10 dB, optimize DynamicsProcessing",
+  "versionCode": 8,
+  "versionName": "1.2.5",
+  "notes": "Smooth, non-jiggling overscroll and page-swipe spring physics",
   "apkUrl": "https://soundpulse-updates.vercel.app/SoundPulse.apk"
 }
