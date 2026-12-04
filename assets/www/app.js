@@ -2,8 +2,8 @@
   const $ = (id) => document.getElementById(id);
   const THEME_KEY = 'soundpulse_theme_v1';
   const UPDATE_URL = 'https://soundpulse-updates.vercel.app/version.json';
-  const APP_VERSION_CODE = 9;
-  const APP_VERSION_NAME = '1.2.6';
+  const APP_VERSION_CODE = 10;
+  const APP_VERSION_NAME = '1.2.7';
 
   const state = {
     deviceKey: 'speaker',
