@@ -226,6 +226,8 @@ public class AudioEngineService extends Service {
                 } else if (AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION.equals(action)) {
                     SessionEffects se = sessionMap.remove(sessionId);
                     releaseSessionEffects(se);
+                    // Re-enable the global fallback if this was the last player session
+                    if (isRunning) syncActiveDeviceAndApply();
                 }
             }
         };
@@ -351,9 +353,21 @@ public class AudioEngineService extends Service {
             return;
         }
 
-        // Constant-loudness symmetric pan (-10.0 to +10.0 dB => -5.0 to +5.0 dB per ear)
-        float leftDb = -clampedBal / 2.0f;
-        float rightDb = clampedBal / 2.0f;
+        // Pure channel balance: ATTENUATE the opposite ear only, never boost either ear.
+        // (Boosting one ear by +dB pushes loud masters past 0 dBFS -> clipping, which
+        //  flattens kick/bass transients and makes the sound hollow.)
+        //  +X dB => left -X dB, right untouched.  -X dB => right -X dB, left untouched.
+        float leftDb = clampedBal > 0 ? -clampedBal : 0f;
+        float rightDb = clampedBal < 0 ? clampedBal : 0f;
+
+        // Process each audio path exactly once. If a player has opened its own session,
+        // do NOT also process the global output mix (session 0): that applied the
+        // balance twice and interferes with the phone's own sound effects
+        // (Dolby / OReality / Samsung EQ). Session 0 is only a fallback.
+        boolean hasAppSessions = false;
+        for (Integer k : sessionMap.keySet()) {
+            if (k != null && k != 0) { hasAppSessions = true; break; }
+        }
 
         for (Map.Entry<Integer, SessionEffects> entry : sessionMap.entrySet()) {
             int sid = entry.getKey();
@@ -361,6 +375,10 @@ public class AudioEngineService extends Service {
             if (se == null) {
                 se = new SessionEffects();
                 entry.setValue(se);
+            }
+            if (sid == 0 && hasAppSessions) {
+                releaseSessionEffects(se);
+                continue;
             }
 
             // Only attach DynamicsProcessing when balance != 0 (pure gain only — NO PreEq, NO Mbc, NO PostEq!)
@@ -375,7 +393,8 @@ public class AudioEngineService extends Service {
                     }
                     if (se.dp == null) {
                         DynamicsProcessing.Config.Builder cfg = new DynamicsProcessing.Config.Builder(
-                            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                            // No EQ/MBC bands are used, so take the short-block, low-latency variant
+                            DynamicsProcessing.VARIANT_FAVOR_TIME_RESOLUTION,
                             2,
                             false, 0,
                             false, 0,
