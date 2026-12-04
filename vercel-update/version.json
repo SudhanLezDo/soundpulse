@@ -1,6 +1,6 @@
 {
-  "versionCode": 9,
-  "versionName": "1.2.6",
-  "notes": "Fix flat/hollow audio: lazy-attach pure transparent gain only when needed, no idle limiter",
+  "versionCode": 10,
+  "versionName": "1.2.7",
+  "notes": "Pure channel balance: attenuate one ear only (no clipping), process each audio path once, no effect on bass/EQ",
   "apkUrl": "https://soundpulse-updates.vercel.app/SoundPulse.apk"
 }
