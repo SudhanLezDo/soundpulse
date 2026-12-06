@@ -15,6 +15,8 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
 import android.view.Window;
 import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
@@ -65,6 +67,7 @@ public class MainActivity extends Activity {
 
         boolean systemDark = isSystemDarkMode();
         webView = new WebView(this);
+        webView.setHapticFeedbackEnabled(true);
         webView.setBackgroundColor(Color.parseColor(systemDark ? "#0E0E14" : "#FAF7FF"));
         setContentView(webView);
 
@@ -324,6 +327,32 @@ public class MainActivity extends Activity {
                     ));
                 }
             }).start();
+        }
+
+        @JavascriptInterface
+        public void haptic(final String type) {
+            if (webView == null) return;
+            runOnUiThread(() -> {
+                int code = HapticFeedbackConstants.KEYBOARD_TAP;
+                if ("tick".equals(type)) {
+                    code = Build.VERSION.SDK_INT >= 34
+                        ? HapticFeedbackConstants.SEGMENT_TICK
+                        : HapticFeedbackConstants.CLOCK_TICK;
+                } else if ("toggle_on".equals(type)) {
+                    code = Build.VERSION.SDK_INT >= 34
+                        ? HapticFeedbackConstants.TOGGLE_ON
+                        : HapticFeedbackConstants.CONTEXT_CLICK;
+                } else if ("toggle_off".equals(type)) {
+                    code = Build.VERSION.SDK_INT >= 34
+                        ? HapticFeedbackConstants.TOGGLE_OFF
+                        : HapticFeedbackConstants.KEYBOARD_TAP;
+                } else if ("confirm".equals(type)) {
+                    code = Build.VERSION.SDK_INT >= 30
+                        ? HapticFeedbackConstants.CONFIRM
+                        : HapticFeedbackConstants.CONTEXT_CLICK;
+                }
+                webView.performHapticFeedback(code, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+            });
         }
 
         @JavascriptInterface
