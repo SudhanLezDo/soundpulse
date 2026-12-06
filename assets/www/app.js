@@ -1,7 +1,18 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const THEME_KEY = 'soundpulse_theme_v1';
+  const HAPTICS_KEY = 'soundpulse_haptics_v1';
   const UPDATE_URL = 'https://soundpulse-updates.vercel.app/version.json';
+
+  let hapticsEnabled = localStorage.getItem(HAPTICS_KEY) !== 'false';
+  function haptic(type = 'tap') {
+    if (!hapticsEnabled) return;
+    if (window.SoundBridge?.haptic) {
+      window.SoundBridge.haptic(type);
+    } else if (navigator.vibrate) {
+      navigator.vibrate(type === 'tick' ? 8 : type === 'confirm' ? 18 : 12);
+    }
+  }
   const APP_VERSION_CODE = 10;
   const APP_VERSION_NAME = '1.2.7';
 
@@ -67,6 +78,7 @@
   function switchTab(tabName) {
     const idx = TABS.indexOf(tabName);
     if (idx === -1) return;
+    if (activeTab !== tabName) haptic('tick');
     activeTab = tabName;
     $('pagesTrack').style.transform = `translate3d(${-idx * 33.333333}%, 0, 0)`;
     document.querySelectorAll('.nav-item').forEach((btn) => {
@@ -345,41 +357,73 @@
     );
   }
 
+  let lastBalHaptic = 0;
   $('balanceSlider').addEventListener('input', (e) => {
     state.preset = '';
-    state.balanceDb = clampBalance(e.target.value);
+    const next = clampBalance(e.target.value);
+    if (next !== state.balanceDb) {
+      if (next === 0 && lastBalHaptic !== 0) haptic('confirm');
+      else haptic('tick');
+      lastBalHaptic = next;
+    }
+    state.balanceDb = next;
     pushToNative();
   });
 
   $('balMinusBtn').addEventListener('click', () => {
     state.preset = '';
     state.balanceDb = clampBalance(state.balanceDb - 0.1);
+    haptic(state.balanceDb === 0 ? 'confirm' : 'tick');
     pushToNative();
   });
 
   $('balPlusBtn').addEventListener('click', () => {
     state.preset = '';
     state.balanceDb = clampBalance(state.balanceDb + 0.1);
+    haptic(state.balanceDb === 0 ? 'confirm' : 'tick');
     pushToNative();
   });
 
   $('centerBtn').addEventListener('click', () => {
     state.balanceDb = 0;
     state.preset = 'balanced';
+    haptic('confirm');
     pushToNative();
   });
 
   $('boostSlider').addEventListener('input', (e) => {
     state.preset = '';
-    state.boostDb = Number(e.target.value);
+    const next = Number(e.target.value);
+    if (next !== state.boostDb) haptic('tick');
+    state.boostDb = next;
     pushToNative();
   });
 
-  $('limiterToggle').addEventListener('change', (e) => { state.limiter = e.target.checked; pushToNative(); });
-  $('autoApplyToggle').addEventListener('change', (e) => { window.SoundBridge?.setAutoApply?.(e.target.checked); });
+  $('limiterToggle').addEventListener('change', (e) => {
+    state.limiter = e.target.checked;
+    haptic(e.target.checked ? 'toggle_on' : 'toggle_off');
+    pushToNative();
+  });
+  $('autoApplyToggle').addEventListener('change', (e) => {
+    haptic(e.target.checked ? 'toggle_on' : 'toggle_off');
+    window.SoundBridge?.setAutoApply?.(e.target.checked);
+  });
+  $('hapticsToggle')?.addEventListener('change', (e) => {
+    hapticsEnabled = e.target.checked;
+    localStorage.setItem(HAPTICS_KEY, String(hapticsEnabled));
+    if (hapticsEnabled) haptic('toggle_on');
+  });
 
-  $('headerPowerBtn').addEventListener('click', () => { state.enabled = !state.enabled; pushToNative(); });
-  $('centerPowerBtn').addEventListener('click', () => { state.enabled = true; pushToNative(); });
+  $('headerPowerBtn').addEventListener('click', () => {
+    state.enabled = !state.enabled;
+    haptic(state.enabled ? 'toggle_on' : 'toggle_off');
+    pushToNative();
+  });
+  $('centerPowerBtn').addEventListener('click', () => {
+    state.enabled = true;
+    haptic('confirm');
+    pushToNative();
+  });
 
   document.querySelectorAll('#boostChips .chip').forEach((chip) => {
     chip.addEventListener('click', () => {
@@ -402,8 +446,11 @@
     });
   });
 
+  let lastVolStep = -1;
   $('mediaVolSlider').addEventListener('input', (e) => {
     const pct = Number(e.target.value);
+    const step = Math.round(pct / 5);
+    if (step !== lastVolStep) { haptic('tick'); lastVolStep = step; }
     $('mediaVolVal').textContent = `${pct}%`;
     window.SoundBridge?.setMediaVolumePercent(pct);
   });
@@ -458,12 +505,17 @@
   }
 
   document.addEventListener('pointerdown', (e) => {
-    const btn = e.target.closest('.btn, .chip, .nav-item, .header-power-btn, .center-power-btn, .icon-btn-sm, .m3-select-btn');
+    const btn = e.target.closest('.btn, .chip, .nav-item, .header-power-btn, .center-power-btn, .icon-btn-sm, .m3-select-btn, .m3-menu-item');
     if (!btn) return;
+    if (btn.classList.contains('chip') || btn.classList.contains('m3-select-btn') || btn.classList.contains('m3-menu-item') || btn.classList.contains('icon-btn-sm')) {
+      haptic('tap');
+    }
     btn.classList.add('is-pressed');
     clearTimeout(btn.__pt);
     btn.__pt = setTimeout(() => btn.classList.remove('is-pressed'), 140);
   }, { passive: true });
+
+  if ($('hapticsToggle')) $('hapticsToggle').checked = hapticsEnabled;
 
   if (window.SoundBridge?.isSystemDark) {
     systemDark = Boolean(window.SoundBridge.isSystemDark());
