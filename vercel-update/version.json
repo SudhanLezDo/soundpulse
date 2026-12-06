@@ -1,6 +1,6 @@
 {
   "versionCode": 10,
   "versionName": "1.2.7",
-  "notes": "Pure channel balance: attenuate one ear only (no clipping), process each audio path once, no effect on bass/EQ",
+  "notes": "Native Android haptics on sliders, tabs, toggles, and buttons",
   "apkUrl": "https://soundpulse-updates.vercel.app/SoundPulse.apk"
 }
