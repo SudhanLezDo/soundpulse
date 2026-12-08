@@ -38,6 +38,7 @@ javac --release 11 \
   "$SCRIPT_DIR/src/com/soundpulse/app/SoundPulseTileService.java" \
   "$SCRIPT_DIR/src/com/soundpulse/app/HeadphoneAutoReceiver.java" \
   "$SCRIPT_DIR/src/com/soundpulse/app/ApkFileProvider.java" \
+  "$SCRIPT_DIR/src/com/soundpulse/app/MediaListenerService.java" \
   "$SCRIPT_DIR/src/com/soundpulse/app/MainActivity.java"
 
 echo "⚙️ Converting bytecode to DEX with d8..."
@@ -53,21 +54,32 @@ cp "$SCRIPT_DIR/build/dex/classes.dex" "$SCRIPT_DIR/build/classes.dex"
 echo "📐 Aligning APK..."
 "$BUILD_TOOLS/zipalign" -f 4 "$SCRIPT_DIR/build/unaligned.apk" "$SCRIPT_DIR/build/aligned.apk"
 
-KEYSTORE="$SCRIPT_DIR/debug.keystore"
+KEYSTORE="$SCRIPT_DIR/soundpulse-signing.p12"
 if [ ! -f "$KEYSTORE" ]; then
-  echo "🔑 Generating debug keystore..."
-  keytool -genkeypair -v -keystore "$KEYSTORE" -storepass android \
-    -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
-    -validity 10000 -dname "CN=SoundPulse,O=Internal,C=IN" >/dev/null 2>&1
+  # Never create a new key: APKs signed with a different key cannot update the installed app.
+  echo "❌ Signing key missing: $KEYSTORE"
+  echo "   Restore it from ~/Documents/Pulse Apps Signing Key Backup/ (or your off-Mac copy)."
+  exit 1
 fi
+# Password comes from the macOS Keychain (or KS_PASS) and is passed via the environment,
+# so it never appears in this script, the shell history or the process list.
+if [ -z "${KS_PASS:-}" ]; then
+  KS_PASS="$(security find-generic-password -s "SoundPulse signing key" -w 2>/dev/null || true)"
+fi
+if [ -z "$KS_PASS" ]; then
+  echo "❌ Signing key password not found in the Keychain (item: SoundPulse signing key)."
+  exit 1
+fi
+export KS_PASS
 
 echo "✍️ Signing APK..."
 "$BUILD_TOOLS/apksigner" sign \
   --ks "$KEYSTORE" \
-  --ks-pass pass:android \
-  --key-pass pass:android \
+  --ks-pass env:KS_PASS \
+  --key-pass env:KS_PASS \
   --out "$SCRIPT_DIR/SoundPulse.apk" \
   "$SCRIPT_DIR/build/aligned.apk"
+unset KS_PASS
 
 echo "🔍 Verifying APK..."
 "$BUILD_TOOLS/apksigner" verify --verbose "$SCRIPT_DIR/SoundPulse.apk" | grep -E "Verifies|Verified using"

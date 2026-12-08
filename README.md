@@ -7,6 +7,7 @@ Per-headphone Android **Channel Balance**, **Left/Right Speech Clarity EQ**, and
 - **Guided 2-Step Center-Lock Calibration:** Simultaneous stereo voice-center test + high-frequency speech clarity check.
 - **Left & Right Speech Clarity EQ:** Independent `1–4.5 kHz` `DynamicsProcessing` `PostEq` sliders for crisp vocals.
 - **Volume Booster & Safe Peak Limiter:** Up to `+15 dB` via `LoudnessEnhancer` with hardware peak limiting.
+- **Frosted Floating Navigation:** Bottom bar and power button use the shared Pulse frosted-glass look (live 24px blur, light tint, hairline rim — same as PulseBrowser).
 - **Quick Settings Tile & Auto-Apply:** Toggle from Android Quick Settings and auto-apply when headphones connect.
 
 ## Build APK

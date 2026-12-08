@@ -2,3 +2,4 @@ build/
 debug.keystore
 *.apk
 .DS_Store
+*.p12

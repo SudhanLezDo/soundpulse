@@ -1,6 +1,6 @@
 {
-  "versionCode": 10,
-  "versionName": "1.2.7",
-  "notes": "Native Android haptics on sliders, tabs, toggles, and buttons",
+  "versionCode": 36,
+  "versionName": "1.2.33",
+  "notes": "New Apps tab: SoundPulse detects the app that is playing and lists it per headphone. Each app can follow the headphone setting, use its own balance and boost, or be switched off. Add apps manually, remove with Undo. Optional Notification access to detect video apps.",
   "apkUrl": "https://soundpulse-updates.vercel.app/SoundPulse.apk"
 }

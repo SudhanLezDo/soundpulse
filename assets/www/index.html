@@ -27,8 +27,8 @@
 
     <main class="app-main" id="appMain">
       <div class="pages-track" id="pagesTrack">
-        <!-- TAB 1: CHANNEL BALANCE -->
-        <section class="view active" id="view-balance" aria-label="Channel Balance">
+        <!-- TAB 1: MENU (CHANNEL BALANCE + VOLUME BOOSTER) -->
+        <section class="view active" id="view-menu" aria-label="Menu">
           <!-- Active Output Device Banner -->
           <div class="device-banner mb-14" id="deviceBanner">
             <div class="device-banner-left">
@@ -39,6 +39,16 @@
               </div>
             </div>
           </div>
+
+          <!-- Now-playing app hint (shown when the playing app has its own settings) -->
+          <button type="button" class="np-hint hidden mb-14" id="npHint">
+            <span class="app-icon app-icon-sm" id="npHintIcon"></span>
+            <span class="np-hint-text">
+              <span class="np-hint-title" id="npHintTitle">Spotify is playing</span>
+              <span class="np-hint-sub" id="npHintSub">Using its own settings</span>
+            </span>
+            <svg class="np-hint-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>
+          </button>
 
           <div class="headphone-wrap" id="balanceControlsWrap">
             <!-- Quick Presets -->
@@ -55,7 +65,6 @@
               <div class="card-head">
                 <div>
                   <h2 class="card-title">Channel Balance</h2>
-                  <p class="card-sub">Constant-loudness pan (−10.0 to +10.0 dB)</p>
                 </div>
                 <button type="button" class="btn btn-secondary btn-sm" id="centerBtn">Center</button>
               </div>
@@ -76,36 +85,24 @@
               </div>
             </section>
           </div>
-        </section>
 
-        <!-- TAB 2: GAIN CONTROL & VOLUME BOOSTER -->
-        <section class="view" id="view-gain" aria-label="Gain Control">
           <div class="headphone-wrap" id="gainControlsWrap">
             <!-- Volume Booster -->
             <section class="card mb-16">
               <div class="card-head">
                 <div>
                   <h2 class="card-title">Volume Booster</h2>
-                  <p class="card-sub">Extra loudness gain with hardware peak limiter</p>
                 </div>
                 <strong class="boost-badge" id="boostDbVal">+0 dB</strong>
               </div>
 
-              <div class="slider-group mb-12">
+              <div class="slider-group mb-14">
                 <div class="slider-labels">
                   <span>0 dB (Normal)</span>
                   <span>Volume Boost</span>
                   <span>+15 dB</span>
                 </div>
                 <input type="range" id="boostSlider" class="m3-slider" min="0" max="15" value="0" step="1" />
-              </div>
-
-              <div class="chip-row mb-14" id="boostChips">
-                <button type="button" class="chip active" data-boost="0">0 dB</button>
-                <button type="button" class="chip" data-boost="3">+3 dB</button>
-                <button type="button" class="chip" data-boost="6">+6 dB</button>
-                <button type="button" class="chip" data-boost="10">+10 dB</button>
-                <button type="button" class="chip" data-boost="15">+15 dB</button>
               </div>
 
               <div class="slider-group mt-14">
@@ -116,11 +113,66 @@
                 <input type="range" id="mediaVolSlider" class="m3-slider" min="0" max="100" value="50" step="1" />
               </div>
             </section>
-
-            <p class="info-note" id="deviceNote">
-              Each pair of headphones saves its own separate balance &amp; dialogue profile.
-            </p>
           </div>
+        </section>
+
+        <!-- TAB 2: APPS (per-app settings for the connected headphone) -->
+        <section class="view" id="view-apps" aria-label="Apps">
+          <div class="apps-context mb-14" id="appsContext">
+            <span class="device-icon">🎧</span>
+            <div class="apps-context-text">
+              <div class="apps-context-title" id="appsContextTitle">Apps</div>
+              <div class="apps-context-sub" id="appsContextSub">Each headphone keeps its own app list</div>
+            </div>
+          </div>
+
+          <!-- Now playing -->
+          <section class="card np-card mb-16 hidden" id="npCard">
+            <div class="np-card-row">
+              <span class="app-icon app-icon-lg" id="npCardIcon"></span>
+              <div class="np-card-text">
+                <div class="np-card-kicker"><span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>Now playing</div>
+                <div class="np-card-name" id="npCardName">—</div>
+                <div class="np-card-meta" id="npCardMeta">Follows headphone</div>
+                <div class="np-card-vals" id="npCardVals"></div>
+              </div>
+              <button type="button" class="btn btn-tonal btn-sm" id="npCardEdit">Adjust</button>
+            </div>
+          </section>
+
+          <!-- Notification access prompt (video apps) -->
+          <section class="card access-card mb-16 hidden" id="accessCard">
+            <div class="access-card-head">
+              <span class="access-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="15" height="14" rx="3" /><path d="M17 10l5-3v10l-5-3" /></svg>
+              </span>
+              <div>
+                <div class="setting-title">Detect video apps too</div>
+                <div class="setting-desc">Music apps are detected automatically. Allow <b>Notification access</b> so SoundPulse can also recognise VLC, YouTube, Netflix and other video apps. Notifications are never read.</div>
+              </div>
+            </div>
+            <div class="access-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="grantAccessBtn">Allow access</button>
+              <button type="button" class="btn btn-text btn-sm" id="accessHelpBtn">Switch greyed out?</button>
+              <button type="button" class="btn btn-text btn-sm access-dismiss" id="dismissAccessBtn">Not now</button>
+            </div>
+            <div class="access-help hidden" id="accessHelp">
+              Android blocks this for apps installed outside the Play Store. Open <b>App info</b> → tap <b>⋮</b> (top right) → <b>Allow restricted settings</b>, then tap “Allow access” again.
+              <button type="button" class="btn btn-tonal btn-sm mt-10" id="openAppInfoBtn">Open App info</button>
+            </div>
+          </section>
+
+          <div class="section-head">
+            <div class="section-label" id="appsListLabel">Apps</div>
+            <button type="button" class="btn btn-tonal btn-sm add-app-btn" id="addAppBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+              Add app
+            </button>
+          </div>
+          <section class="card apps-card mb-16">
+            <div class="apps-list" id="appsList"></div>
+          </section>
+          <p class="info-note">Turn an app off to keep its sound untouched. “Follow headphone” uses the balance &amp; boost from Menu.</p>
         </section>
 
         <!-- TAB 3: SETTINGS -->
@@ -130,7 +182,6 @@
             <div class="setting-row-no-pad">
               <div>
                 <div class="setting-title">App Theme</div>
-                <div class="setting-desc">System, Light, Dark, or pure black AMOLED</div>
               </div>
               <div class="m3-select" id="themeDropdown">
                 <button type="button" class="m3-select-btn" aria-haspopup="listbox" aria-expanded="false">
@@ -143,9 +194,18 @@
                   <button type="button" class="m3-menu-item active" data-value="system">System</button>
                   <button type="button" class="m3-menu-item" data-value="light">Light</button>
                   <button type="button" class="m3-menu-item" data-value="dark">Dark</button>
-                  <button type="button" class="m3-menu-item" data-value="amoled">AMOLED</button>
                 </div>
               </div>
+            </div>
+
+            <div class="setting-row" id="amoledRow">
+              <div>
+                <div class="setting-title">Pure AMOLED</div>
+              </div>
+              <label class="m3-switch">
+                <input type="checkbox" id="amoledToggle" />
+                <span class="m3-switch-track"></span>
+              </label>
             </div>
           </section>
 
@@ -154,7 +214,6 @@
             <div class="setting-row mb-14">
               <div>
                 <div class="setting-title">Peak Limiter</div>
-                <div class="setting-desc">Protects hearing &amp; prevents clipping distortion</div>
               </div>
               <label class="m3-switch">
                 <input type="checkbox" id="limiterToggle" checked />
@@ -165,7 +224,6 @@
             <div class="setting-row mb-14">
               <div>
                 <div class="setting-title">Auto-Apply on Connect</div>
-                <div class="setting-desc">Automatically activate when headphones connect</div>
               </div>
               <label class="m3-switch">
                 <input type="checkbox" id="autoApplyToggle" checked />
@@ -173,13 +231,30 @@
               </label>
             </div>
 
+            <div class="setting-row mb-14">
+              <div>
+                <div class="setting-title">Detect Video Apps</div>
+                <div class="setting-desc" id="accessSettingDesc">Off · only music apps are recognised</div>
+              </div>
+              <button type="button" class="btn btn-tonal btn-sm" id="accessSettingBtn">Allow</button>
+            </div>
+
             <div class="setting-row">
               <div>
-                <div class="setting-title">Haptic Feedback</div>
-                <div class="setting-desc">Tactile clicks on sliders, buttons &amp; tabs</div>
+                <div class="setting-title">Slider Haptics</div>
               </div>
               <label class="m3-switch">
-                <input type="checkbox" id="hapticsToggle" checked />
+                <input type="checkbox" id="sliderHapticsToggle" checked />
+                <span class="m3-switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Navigation &amp; Tap Haptics</div>
+              </div>
+              <label class="m3-switch">
+                <input type="checkbox" id="navHapticsToggle" />
                 <span class="m3-switch-track"></span>
               </label>
             </div>
@@ -195,13 +270,17 @@
             <div class="setting-row-no-pad">
               <div>
                 <div class="setting-title" id="appVersionLabel">SoundPulse v1.2.1</div>
-                <div class="setting-desc" id="updateStatusText">Check for new OTA APK updates</div>
+                <div class="setting-desc hidden" id="updateStatusText"></div>
               </div>
               <button type="button" class="btn btn-tonal btn-sm" id="checkUpdateBtn">Check</button>
             </div>
           </section>
         </section>
       </div>
+
+      <!-- Progressive Top & Bottom Scroll Blur -->
+      <div class="edge-blur edge-blur-top" id="edgeBlurTop" aria-hidden="true"></div>
+      <div class="edge-blur edge-blur-bottom" id="edgeBlurBottom" aria-hidden="true"></div>
 
       <!-- Center Blur Power Overlay (shown when turned off via header power button) -->
       <div class="power-overlay hidden" id="powerOverlay">
@@ -216,10 +295,10 @@
       </div>
     </main>
 
-    <!-- PricePulse-style Floating M3 Expressive Navigation Bar -->
+    <!-- Compact 3-Tab M3 Expressive Navigation Bar (Menu | Apps | Settings) -->
     <div class="bottom-dock-wrap">
-      <nav class="bottom-nav" aria-label="Main navigation">
-        <button type="button" class="nav-item active" data-tab="balance">
+      <nav class="bottom-nav bottom-nav-compact" aria-label="Main navigation">
+        <button type="button" class="nav-item active" data-tab="menu">
           <span class="nav-pill">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
@@ -227,24 +306,20 @@
               <path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
             </svg>
           </span>
-          <span>Balance</span>
+          <span>Menu</span>
         </button>
 
-        <button type="button" class="nav-item" data-tab="gain">
+        <button type="button" class="nav-item" data-tab="apps">
           <span class="nav-pill">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="4" y1="21" x2="4" y2="14" />
-              <line x1="4" y1="10" x2="4" y2="3" />
-              <line x1="12" y1="21" x2="12" y2="12" />
-              <line x1="12" y1="8" x2="12" y2="3" />
-              <line x1="20" y1="21" x2="20" y2="16" />
-              <line x1="20" y1="12" x2="20" y2="3" />
-              <line x1="1" y1="14" x2="7" y2="14" />
-              <line x1="9" y1="8" x2="15" y2="8" />
-              <line x1="17" y1="16" x2="23" y2="16" />
+              <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
+              <rect x="13.5" y="3.5" width="7" height="7" rx="2" />
+              <rect x="3.5" y="13.5" width="7" height="7" rx="2" />
+              <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
             </svg>
+            <span class="nav-badge hidden" id="appsNavBadge"></span>
           </span>
-          <span>Gain</span>
+          <span>Apps</span>
         </button>
 
         <button type="button" class="nav-item" data-tab="settings">
@@ -280,6 +355,127 @@
         </div>
       </div>
     </div>
+    <!-- DELETE PROFILE CONFIRMATION SHEET -->
+    <div class="sheet-backdrop hidden" id="deleteProfileBackdrop">
+      <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="deleteProfileTitle">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2 id="deleteProfileTitle">Delete Saved Profile?</h2>
+          <button type="button" class="icon-btn-sm" id="closeDeleteProfileBtn" aria-label="Close">✕</button>
+        </div>
+        <div class="sheet-body">
+          <p class="calib-desc mb-16" id="deleteProfileMsg">
+            Deleting this profile will reset its channel balance and volume boost back to default next time you connect.
+          </p>
+          <div class="sheet-actions">
+            <button type="button" class="btn btn-secondary btn-full" id="cancelDeleteProfileBtn">Cancel</button>
+            <button type="button" class="btn btn-danger btn-full" id="confirmDeleteProfileBtn">Delete</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- APP SETTINGS SHEET -->
+    <div class="sheet-backdrop hidden" id="appSheetBackdrop">
+      <div class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="appSheetTitle">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <div class="app-sheet-id">
+            <span class="app-icon app-icon-lg" id="appSheetIcon"></span>
+            <div class="app-sheet-titles">
+              <h2 id="appSheetTitle">App</h2>
+              <div class="app-sheet-sub" id="appSheetSub">On your headphones</div>
+            </div>
+          </div>
+          <button type="button" class="icon-btn-sm" id="closeAppSheetBtn" aria-label="Close">✕</button>
+        </div>
+        <div class="sheet-body">
+          <div class="setting-row-no-pad app-enable-row">
+            <div>
+              <div class="setting-title">Use SoundPulse for this app</div>
+              <div class="setting-desc" id="appEnableDesc">Balance &amp; boost are applied</div>
+            </div>
+            <label class="m3-switch">
+              <input type="checkbox" id="appEnabledToggle" checked />
+              <span class="m3-switch-track"></span>
+            </label>
+          </div>
+
+          <div class="app-mode-wrap" id="appModeWrap">
+            <div class="segmented mb-14" role="radiogroup" aria-label="Settings source">
+              <button type="button" class="seg-btn active" data-mode="follow" role="radio" aria-checked="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg>
+                Follow headphone
+              </button>
+              <button type="button" class="seg-btn" data-mode="custom" role="radio" aria-checked="false">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg>
+                Custom
+              </button>
+            </div>
+
+            <div class="follow-note" id="appFollowNote">Uses this headphone’s settings</div>
+
+            <div class="app-custom hidden" id="appCustomWrap">
+              <div class="app-custom-block">
+                <div class="card-head">
+                  <h3 class="card-title">Channel Balance</h3>
+                  <button type="button" class="btn btn-secondary btn-sm" id="appBalCenterBtn">Center</button>
+                </div>
+                <div class="balance-readout mb-12">
+                  <button type="button" class="btn btn-tonal btn-sm" id="appBalMinusBtn">− 0.1</button>
+                  <strong class="balance-value" id="appBalLabel">0.0 dB · Center</strong>
+                  <button type="button" class="btn btn-tonal btn-sm" id="appBalPlusBtn">+ 0.1</button>
+                </div>
+                <div class="slider-group">
+                  <div class="slider-labels"><span>Left</span><span>0.0</span><span>Right</span></div>
+                  <input type="range" id="appBalSlider" class="m3-slider" min="-10" max="10" value="0" step="0.1" />
+                </div>
+              </div>
+              <div class="app-custom-block">
+                <div class="card-head">
+                  <h3 class="card-title">Volume Booster</h3>
+                  <strong class="boost-badge" id="appBoostVal">+0 dB</strong>
+                </div>
+                <div class="slider-group">
+                  <div class="slider-labels"><span>0 dB</span><span>+15 dB</span></div>
+                  <input type="range" id="appBoostSlider" class="m3-slider" min="0" max="15" value="0" step="1" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-danger-text btn-full mt-14" id="removeAppBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+            Remove from list
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ADD APP SHEET -->
+    <div class="sheet-backdrop hidden" id="addAppBackdrop">
+      <div class="bottom-sheet add-app-sheet" role="dialog" aria-modal="true" aria-labelledby="addAppTitle">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+          <h2 id="addAppTitle">Add app</h2>
+          <button type="button" class="icon-btn-sm" id="closeAddAppBtn" aria-label="Close">✕</button>
+        </div>
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          <input type="search" id="addAppSearch" placeholder="Search apps" autocomplete="off" />
+        </div>
+        <div class="sheet-body add-app-body">
+          <div class="pick-list" id="pickList"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SNACKBAR -->
+    <div class="snackbar hidden" id="snackbar" role="status" aria-live="polite">
+      <span id="snackbarText">Removed</span>
+      <button type="button" class="snackbar-action" id="snackbarAction">Undo</button>
+    </div>
+
   </div>
   <script src="./app.js"></script>
 </body>

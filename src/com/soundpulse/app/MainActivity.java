@@ -4,17 +4,29 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.provider.Settings;
+import android.util.Base64;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.Window;
@@ -23,6 +35,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -33,6 +46,7 @@ import java.net.URL;
 public class MainActivity extends Activity {
     private WebView webView;
     private boolean pageLoaded = false;
+    private BroadcastReceiver volumeReceiver;
 
     private final BroadcastReceiver deviceReceiver = new BroadcastReceiver() {
         @Override
@@ -42,6 +56,13 @@ public class MainActivity extends Activity {
                     "if (window.onAudioDeviceChanged) window.onAudioDeviceChanged();", null
                 ));
             }
+        }
+    };
+
+    private final BroadcastReceiver appsReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            notifyAppsChanged();
         }
     };
 
@@ -98,13 +119,99 @@ public class MainActivity extends Activity {
             new IntentFilter(AudioEngineService.ACTION_DEVICE_CHANGED),
             Context.RECEIVER_NOT_EXPORTED
         );
+        registerReceiver(
+            appsReceiver,
+            new IntentFilter(AudioEngineService.ACTION_APPS_CHANGED),
+            Context.RECEIVER_NOT_EXPORTED
+        );
+
+        volumeReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                pushMediaVolumeToWeb();
+            }
+        };
+        IntentFilter volFilter = new IntentFilter("android.media.VOLUME_CHANGED_ACTION");
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(volumeReceiver, volFilter, Context.RECEIVER_EXPORTED);
+        } else {
+            registerReceiver(volumeReceiver, volFilter);
+        }
 
         webView.loadUrl("file:///android_asset/www/index.html");
+    }
+
+    private final java.util.HashMap<String, String> iconCache = new java.util.HashMap<>();
+    private final java.util.HashMap<String, String> labelCache = new java.util.HashMap<>();
+
+    private String labelFor(String pkg) {
+        synchronized (labelCache) {
+            String c = labelCache.get(pkg);
+            if (c != null) return c;
+        }
+        String label = pkg;
+        try {
+            PackageManager pm = getPackageManager();
+            label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+            synchronized (labelCache) { labelCache.put(pkg, label); }
+        } catch (Throwable ignored) {}
+        return label;
+    }
+
+    private boolean isInstalled(String pkg) {
+        try {
+            getPackageManager().getApplicationInfo(pkg, 0);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Ask the engine to re-read profiles / app rules and re-apply (smoothly ramped). */
+    private void pokeEngine() {
+        try {
+            Intent svc = new Intent(this, AudioEngineService.class);
+            svc.setAction(AudioEngineService.ACTION_APPLY);
+            startForegroundService(svc);
+        } catch (Throwable ignored) {}
+    }
+
+    private void notifyAppsChanged() {
+        if (!pageLoaded || webView == null) return;
+        webView.post(() -> webView.evaluateJavascript(
+            "if (window.onAppsChanged) window.onAppsChanged();", null
+        ));
+    }
+
+    private void pushMediaVolumeToWeb() {
+        if (!pageLoaded || webView == null) return;
+        AudioManager am = getSystemService(AudioManager.class);
+        if (am == null) return;
+        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        final int pct = max > 0 ? Math.round((cur * 100f) / max) : 50;
+        webView.post(() -> webView.evaluateJavascript(
+            "if (window.onMediaVolumeChanged) window.onMediaVolumeChanged(" + pct + ");", null
+        ));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        pushMediaVolumeToWeb();
+        // Returning from the Notification access screen: refresh the Apps tab and let
+        // the engine start using media sessions right away.
+        if (pageLoaded) {
+            if (AudioEngineService.isRunning) pokeEngine(); // never restart it if turned off
+            notifyAppsChanged();
+        }
     }
 
     @Override
     protected void onDestroy() {
         try { unregisterReceiver(deviceReceiver); } catch (Throwable ignored) {}
+        try { unregisterReceiver(appsReceiver); } catch (Throwable ignored) {}
+        try { unregisterReceiver(volumeReceiver); } catch (Throwable ignored) {}
         super.onDestroy();
     }
 
@@ -258,6 +365,164 @@ public class MainActivity extends Activity {
             startForegroundService(new Intent(MainActivity.this, AudioEngineService.class));
         }
 
+        // ===== Apps section =====
+
+        @JavascriptInterface
+        public String getAppsState() {
+            try {
+                AudioEngineService.DeviceInfoSnapshot snap = AudioEngineService.detectActiveOutput(MainActivity.this);
+                JSONObject out = new JSONObject();
+                out.put("isHeadphone", snap.isHeadphone);
+                out.put("deviceKey", snap.key);
+                JSONObject prof = snap.isHeadphone
+                    ? AudioEngineService.loadProfile(MainActivity.this, snap.key)
+                    : new JSONObject();
+                String name = prof.optString("deviceName", snap.name);
+                out.put("deviceName", name.isEmpty() ? snap.name : name);
+                out.put("headphone", prof);
+                out.put("notifAccess", AudioEngineService.hasNotificationAccess(MainActivity.this));
+
+                String np = snap.isHeadphone ? AudioEngineService.nowPlayingPkg : null;
+                out.put("nowPlaying", np != null ? np : JSONObject.NULL);
+
+                JSONArray apps = new JSONArray();
+                if (snap.isHeadphone) {
+                    JSONObject rules = AudioEngineService.loadAppRules(MainActivity.this, snap.key);
+                    java.util.Iterator<String> it = rules.keys();
+                    while (it.hasNext()) {
+                        String pkg = it.next();
+                        JSONObject r = rules.optJSONObject(pkg);
+                        if (r == null) continue;
+                        JSONObject a = new JSONObject(r.toString());
+                        a.put("pkg", pkg);
+                        a.put("label", labelFor(pkg));
+                        a.put("installed", isInstalled(pkg));
+                        apps.put(a);
+                    }
+                }
+                out.put("apps", apps);
+                if (np != null) out.put("nowPlayingLabel", labelFor(np));
+                return out.toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public String getInstalledApps() {
+            JSONArray arr = new JSONArray();
+            try {
+                PackageManager pm = getPackageManager();
+                Intent q = new Intent(Intent.ACTION_MAIN);
+                q.addCategory(Intent.CATEGORY_LAUNCHER);
+                java.util.List<ResolveInfo> list = pm.queryIntentActivities(q, 0);
+                java.util.TreeMap<String, String> sorted = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+                java.util.HashSet<String> seen = new java.util.HashSet<>();
+                for (ResolveInfo ri : list) {
+                    String pkg = ri.activityInfo.packageName;
+                    if (pkg.equals(getPackageName()) || !seen.add(pkg)) continue;
+                    String label = ri.loadLabel(pm).toString();
+                    sorted.put(label + "\u0000" + pkg, pkg);
+                }
+                for (java.util.Map.Entry<String, String> e : sorted.entrySet()) {
+                    JSONObject o = new JSONObject();
+                    o.put("pkg", e.getValue());
+                    o.put("label", e.getKey().substring(0, e.getKey().indexOf('\u0000')));
+                    arr.put(o);
+                }
+            } catch (Exception ignored) {}
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public String getAppIcon(String pkg) {
+            synchronized (iconCache) {
+                String cached = iconCache.get(pkg);
+                if (cached != null) return cached;
+            }
+            String url = "";
+            try {
+                Drawable d = getPackageManager().getApplicationIcon(pkg);
+                int size = 96;
+                Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(bmp);
+                d.setBounds(0, 0, size, size);
+                d.draw(c);
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, bos);
+                url = "data:image/png;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+            } catch (Throwable ignored) {}
+            synchronized (iconCache) { iconCache.put(pkg, url); }
+            return url;
+        }
+
+        /** Creates or updates one app rule for the connected headphone and re-applies audio. */
+        @JavascriptInterface
+        public void saveAppRule(String pkg, String ruleJson) {
+            try {
+                AudioEngineService.DeviceInfoSnapshot snap = AudioEngineService.detectActiveOutput(MainActivity.this);
+                if (!snap.isHeadphone || pkg == null || pkg.isEmpty()) return;
+                JSONObject rules = AudioEngineService.loadAppRules(MainActivity.this, snap.key);
+                JSONObject in = new JSONObject(ruleJson);
+                JSONObject r = rules.optJSONObject(pkg);
+                if (r == null) {
+                    r = new JSONObject();
+                    r.put("addedAt", System.currentTimeMillis());
+                }
+                r.put("enabled", in.optBoolean("enabled", true));
+                r.put("mode", "custom".equals(in.optString("mode")) ? "custom" : "follow");
+                double bal = Math.max(-10.0, Math.min(10.0, Math.round(in.optDouble("balanceDb", 0.0) * 10.0) / 10.0));
+                r.put("balanceDb", bal);
+                r.put("boostDb", Math.max(0.0, Math.min(15.0, in.optDouble("boostDb", 0.0))));
+                r.put("isNew", in.optBoolean("isNew", false));
+                if (in.has("addedAt")) r.put("addedAt", in.optLong("addedAt"));
+                if (in.has("lastSeen")) r.put("lastSeen", in.optLong("lastSeen"));
+                rules.put(pkg, r);
+                AudioEngineService.saveAppRules(MainActivity.this, snap.key, rules);
+                pokeEngine();
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public void removeAppRule(String pkg) {
+            AudioEngineService.DeviceInfoSnapshot snap = AudioEngineService.detectActiveOutput(MainActivity.this);
+            if (!snap.isHeadphone) return;
+            JSONObject rules = AudioEngineService.loadAppRules(MainActivity.this, snap.key);
+            rules.remove(pkg);
+            AudioEngineService.saveAppRules(MainActivity.this, snap.key, rules);
+            pokeEngine();
+        }
+
+        @JavascriptInterface
+        public void openNotificationAccess() {
+            runOnUiThread(() -> {
+                ComponentName comp = new ComponentName(MainActivity.this, MediaListenerService.class);
+                try {
+                    Intent i;
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
+                        i.putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, comp.flattenToString());
+                    } else {
+                        i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+                    }
+                    startActivity(i);
+                } catch (Throwable t) {
+                    try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); } catch (Throwable ignored) {}
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openAppInfo() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    i.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                } catch (Throwable ignored) {}
+            });
+        }
+
         @JavascriptInterface
         public boolean getAutoApply() {
             SharedPreferences sp = getSharedPreferences(AudioEngineService.PREFS_NAME, MODE_PRIVATE);
@@ -333,25 +598,26 @@ public class MainActivity extends Activity {
         public void haptic(final String type) {
             if (webView == null) return;
             runOnUiThread(() -> {
-                int code = HapticFeedbackConstants.KEYBOARD_TAP;
-                if ("tick".equals(type)) {
-                    code = Build.VERSION.SDK_INT >= 34
-                        ? HapticFeedbackConstants.SEGMENT_TICK
-                        : HapticFeedbackConstants.CLOCK_TICK;
-                } else if ("toggle_on".equals(type)) {
-                    code = Build.VERSION.SDK_INT >= 34
-                        ? HapticFeedbackConstants.TOGGLE_ON
-                        : HapticFeedbackConstants.CONTEXT_CLICK;
-                } else if ("toggle_off".equals(type)) {
-                    code = Build.VERSION.SDK_INT >= 34
-                        ? HapticFeedbackConstants.TOGGLE_OFF
-                        : HapticFeedbackConstants.KEYBOARD_TAP;
-                } else if ("confirm".equals(type)) {
-                    code = Build.VERSION.SDK_INT >= 30
-                        ? HapticFeedbackConstants.CONFIRM
-                        : HapticFeedbackConstants.CONTEXT_CLICK;
-                }
-                webView.performHapticFeedback(code, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                try {
+                    Vibrator vib = null;
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        VibratorManager vm = getSystemService(VibratorManager.class);
+                        if (vm != null) vib = vm.getDefaultVibrator();
+                    } else {
+                        vib = getSystemService(Vibrator.class);
+                    }
+                    if (vib != null && vib.hasVibrator()) {
+                        boolean isStrong = "confirm".equals(type) || "toggle_on".equals(type);
+                        int ms = isStrong ? 12 : 8;
+                        int amp = vib.hasAmplitudeControl() ? (isStrong ? 55 : 38) : VibrationEffect.DEFAULT_AMPLITUDE;
+                        vib.vibrate(VibrationEffect.createOneShot(ms, amp));
+                        return;
+                    }
+                } catch (Throwable ignored) {}
+                webView.performHapticFeedback(
+                    HapticFeedbackConstants.KEYBOARD_TAP,
+                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
+                );
             });
         }
 
