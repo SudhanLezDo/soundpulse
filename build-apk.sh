@@ -38,7 +38,6 @@ javac --release 11 \
   "$SCRIPT_DIR/src/com/soundpulse/app/SoundPulseTileService.java" \
   "$SCRIPT_DIR/src/com/soundpulse/app/HeadphoneAutoReceiver.java" \
   "$SCRIPT_DIR/src/com/soundpulse/app/ApkFileProvider.java" \
-  "$SCRIPT_DIR/src/com/soundpulse/app/MediaListenerService.java" \
   "$SCRIPT_DIR/src/com/soundpulse/app/MainActivity.java"
 
 echo "⚙️ Converting bytecode to DEX with d8..."

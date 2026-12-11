@@ -6,7 +6,6 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -22,34 +21,46 @@ import android.media.AudioPlaybackConfiguration;
 import android.media.audiofx.AudioEffect;
 import android.media.audiofx.DynamicsProcessing;
 import android.media.audiofx.LoudnessEnhancer;
-import android.media.session.MediaController;
-import android.media.session.MediaSessionManager;
-import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 public class AudioEngineService extends Service {
     public static final String CHANNEL_ID = "soundpulse_engine";
     public static final String ACTION_APPLY = "com.soundpulse.app.APPLY";
     public static final String ACTION_STOP = "com.soundpulse.app.STOP";
     public static final String ACTION_DEVICE_CHANGED = "com.soundpulse.app.DEVICE_CHANGED";
-    public static final String ACTION_APPS_CHANGED = "com.soundpulse.app.APPS_CHANGED";
     public static final String PREFS_NAME = "soundpulse_profiles";
 
-    /** Package of the app currently playing (null if none / unknown). Read by the UI. */
-    public static volatile String nowPlayingPkg = null;
-
     public static volatile boolean isRunning = false;
+    private static volatile AudioEngineService instance;
+    /** Set when the UI asks the engine to start, so the UI does not flash "off" before onStartCommand runs. */
+    public static volatile long startRequestedAt = 0L;
+
+    public static boolean isEngineOn() {
+        return isRunning || (System.currentTimeMillis() - startRequestedAt < 3000L);
+    }
+
+    /** Re-reads the saved profile and applies it, if the engine is running. Returns false if it is not. */
+    public static boolean reapplyIfRunning() {
+        final AudioEngineService s = instance;
+        if (s == null || !isRunning) return false;
+        s.mainHandler.post(s::syncActiveDeviceAndApply);
+        return true;
+    }
+
+    static void refreshTile(Context ctx) {
+        try {
+            android.service.quicksettings.TileService.requestListeningState(
+                ctx, new android.content.ComponentName(ctx, SoundPulseTileService.class));
+        } catch (Throwable ignored) {}
+    }
     public static volatile boolean dpAttached = false;
     public static volatile boolean leAttached = false;
     public static volatile boolean isHeadphoneConnected = false;
@@ -64,13 +75,6 @@ public class AudioEngineService extends Service {
         float curLeftDb = 0f;          // gain currently applied (ramps toward target)
         float curRightDb = 0f;
         int curMb = 0;
-        // Per-session targets (each app can have its own settings).
-        float tgtLeftDb = 0f;
-        float tgtRightDb = 0f;
-        int tgtMb = 0;
-        boolean needDp = false;
-        boolean limiter = false;
-        String pkg = null;             // app that owns this session (announced sessions)
     }
 
     // Wavelet-style engine: effects are attached ONCE per session and then only their
@@ -93,21 +97,12 @@ public class AudioEngineService extends Service {
     private boolean pendingVideoMode = false;
     private boolean videoModePending = false;
 
-    // App detection (music apps: session broadcast; video apps: media sessions via
-    // Notification access).
-    private volatile String videoAppPkg = null;   // app played through global session 0
-    private String lastAnnouncedPkg = null;
-    private MediaSessionManager mediaSessionManager;
-    private MediaSessionManager.OnActiveSessionsChangedListener activeSessionsListener;
-    private boolean mediaListening = false;
-    private final List<MediaController> watchedControllers = new ArrayList<>();
-    private final MediaController.Callback controllerCallback = new MediaController.Callback() {
-        @Override
-        public void onPlaybackStateChanged(PlaybackState state) {
-            scheduleAppDetect(150);
-        }
-    };
-    private final Runnable appDetectTask = this::detectApps;
+    // Targets the ramp moves every session toward.
+    private float tgtLeftDb = 0f;
+    private float tgtRightDb = 0f;
+    private int tgtMb = 0;
+    private boolean tgtNeedDp = false;
+    private boolean tgtLimiter = false;
 
     private final Runnable videoModeCommitTask = () -> {
         videoModePending = false;
@@ -127,29 +122,29 @@ public class AudioEngineService extends Service {
             for (SessionEffects se : sessionMap.values()) {
                 if (se == null) continue;
                 if (se.dp != null) {
-                    se.curLeftDb = stepToward(se.curLeftDb, se.tgtLeftDb, RAMP_STEP_DB);
-                    se.curRightDb = stepToward(se.curRightDb, se.tgtRightDb, RAMP_STEP_DB);
+                    se.curLeftDb = stepToward(se.curLeftDb, tgtLeftDb, RAMP_STEP_DB);
+                    se.curRightDb = stepToward(se.curRightDb, tgtRightDb, RAMP_STEP_DB);
                     try {
                         se.dp.setInputGainbyChannel(0, se.curLeftDb);
                         se.dp.setInputGainbyChannel(1, se.curRightDb);
                     } catch (Throwable ignored) {}
-                    if (se.curLeftDb != se.tgtLeftDb || se.curRightDb != se.tgtRightDb) {
+                    if (se.curLeftDb != tgtLeftDb || se.curRightDb != tgtRightDb) {
                         more = true;
-                    } else if (!se.needDp) {
+                    } else if (!tgtNeedDp) {
                         // Faded back to 0 dB: detach so native sound / Dolby is untouched.
                         releaseDp(se);
                     }
                     if (se.dp != null) anyDp = true;
                 }
                 if (se.le != null) {
-                    int diff = se.tgtMb - se.curMb;
-                    se.curMb = Math.abs(diff) <= RAMP_STEP_MB ? se.tgtMb : se.curMb + (diff > 0 ? RAMP_STEP_MB : -RAMP_STEP_MB);
+                    int diff = tgtMb - se.curMb;
+                    se.curMb = Math.abs(diff) <= RAMP_STEP_MB ? tgtMb : se.curMb + (diff > 0 ? RAMP_STEP_MB : -RAMP_STEP_MB);
                     try {
                         se.le.setTargetGain(se.curMb);
                     } catch (Throwable ignored) {}
-                    if (se.curMb != se.tgtMb) {
+                    if (se.curMb != tgtMb) {
                         more = true;
-                    } else if (se.tgtMb == 0) {
+                    } else if (tgtMb == 0) {
                         releaseLe(se);
                     }
                     if (se.le != null) anyLe = true;
@@ -176,194 +171,11 @@ public class AudioEngineService extends Service {
         if (!isRunning || !isHeadphoneConnected) return;
         JSONObject prof = loadProfile(this, currentDeviceKey);
         if (!prof.optBoolean("enabled", true)) return;
-        applyEffectsToAllSessions();
-    }
-
-    // ===== Per-app rules (stored per headphone) =====
-    // prefs "apps_<deviceKey>" = { "<pkg>": { enabled, mode: "follow"|"custom",
-    //                                         balanceDb, boostDb, isNew, addedAt, lastSeen } }
-
-    public static JSONObject loadAppRules(Context ctx, String deviceKey) {
-        try {
-            String raw = ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                .getString("apps_" + deviceKey, null);
-            if (raw != null) return new JSONObject(raw);
-        } catch (Exception ignored) {}
-        return new JSONObject();
-    }
-
-    public static void saveAppRules(Context ctx, String deviceKey, JSONObject rules) {
-        if (deviceKey == null || "speaker".equals(deviceKey)) return;
-        ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-            .edit()
-            .putString("apps_" + deviceKey, rules.toString())
-            .apply();
-    }
-
-    /** Adds the app to this headphone's list if missing. Returns true if it was new. */
-    public static boolean recordApp(Context ctx, String deviceKey, String pkg, boolean auto) {
-        if (deviceKey == null || "speaker".equals(deviceKey) || pkg == null || pkg.isEmpty()) return false;
-        if (pkg.equals(ctx.getPackageName())) return false;
-        try {
-            JSONObject rules = loadAppRules(ctx, deviceKey);
-            JSONObject r = rules.optJSONObject(pkg);
-            boolean added = false;
-            long now = System.currentTimeMillis();
-            if (r == null) {
-                r = new JSONObject();
-                r.put("enabled", true);
-                r.put("mode", "follow");
-                r.put("balanceDb", 0.0);
-                r.put("boostDb", 0.0);
-                r.put("isNew", auto);
-                r.put("addedAt", now);
-                added = true;
-            }
-            if (auto) r.put("lastSeen", now);
-            rules.put(pkg, r);
-            saveAppRules(ctx, deviceKey, rules);
-            return added;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    public static boolean hasNotificationAccess(Context ctx) {
-        try {
-            NotificationManager nm = ctx.getSystemService(NotificationManager.class);
-            return nm != null && nm.isNotificationListenerAccessGranted(
-                new ComponentName(ctx, MediaListenerService.class));
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    private void ensureMediaListener() {
-        if (mediaListening || !hasNotificationAccess(this)) return;
-        try {
-            if (mediaSessionManager == null) mediaSessionManager = getSystemService(MediaSessionManager.class);
-            if (mediaSessionManager == null) return;
-            ComponentName comp = new ComponentName(this, MediaListenerService.class);
-            activeSessionsListener = controllers -> {
-                watchControllers(controllers);
-                scheduleAppDetect(100);
-            };
-            mediaSessionManager.addOnActiveSessionsChangedListener(activeSessionsListener, comp, mainHandler);
-            mediaListening = true;
-            watchControllers(mediaSessionManager.getActiveSessions(comp));
-        } catch (Throwable ignored) {
-            mediaListening = false;
-        }
-    }
-
-    private void watchControllers(List<MediaController> controllers) {
-        for (MediaController c : watchedControllers) {
-            try { c.unregisterCallback(controllerCallback); } catch (Throwable ignored) {}
-        }
-        watchedControllers.clear();
-        if (controllers == null) return;
-        for (MediaController c : controllers) {
-            try {
-                c.registerCallback(controllerCallback, mainHandler);
-                watchedControllers.add(c);
-            } catch (Throwable ignored) {}
-        }
-    }
-
-    private void stopMediaListener() {
-        watchControllers(null);
-        if (mediaListening && mediaSessionManager != null && activeSessionsListener != null) {
-            try { mediaSessionManager.removeOnActiveSessionsChangedListener(activeSessionsListener); } catch (Throwable ignored) {}
-        }
-        mediaListening = false;
-    }
-
-    /** Packages whose media session is currently playing (needs Notification access). */
-    private List<String> playingMediaPackages() {
-        List<String> out = new ArrayList<>();
-        ensureMediaListener();
-        if (!mediaListening || mediaSessionManager == null) return out;
-        try {
-            List<MediaController> list = mediaSessionManager.getActiveSessions(
-                new ComponentName(this, MediaListenerService.class));
-            for (MediaController c : list) {
-                PlaybackState st = c.getPlaybackState();
-                if (st == null) continue;
-                int s = st.getState();
-                if (s == PlaybackState.STATE_PLAYING || s == PlaybackState.STATE_BUFFERING) {
-                    String p = c.getPackageName();
-                    if (p != null && !p.equals(getPackageName()) && !out.contains(p)) out.add(p);
-                }
-            }
-        } catch (Throwable ignored) {
-            stopMediaListener();
-        }
-        return out;
-    }
-
-    private void scheduleAppDetect(long delayMs) {
-        mainHandler.removeCallbacks(appDetectTask);
-        mainHandler.postDelayed(appDetectTask, delayMs);
-    }
-
-    private void detectApps() {
-        if (!isRunning || !isHeadphoneConnected) {
-            setNowPlaying(null);
-            return;
-        }
-        Set<String> announced = new HashSet<>();
-        for (Map.Entry<Integer, SessionEffects> e : sessionMap.entrySet()) {
-            if (e.getKey() > 0 && e.getValue() != null && e.getValue().pkg != null) announced.add(e.getValue().pkg);
-        }
-        List<String> playing = playingMediaPackages();
-        boolean appsChanged = false;
-        for (String p : playing) {
-            if (recordApp(this, currentDeviceKey, p, true)) appsChanged = true;
-        }
-
-        String nextVideoPkg = null;
-        for (String p : playing) {
-            if (!announced.contains(p)) { nextVideoPkg = p; break; }
-        }
-
-        String np;
-        if (!playing.isEmpty()) np = playing.get(0);
-        else if (mediaListening) np = null;
-        else np = lastPlaybackCount > 0 ? (videoMixMode ? null : lastAnnouncedPkg) : null;
-
-        boolean videoChanged = !eq(nextVideoPkg, videoAppPkg);
-        videoAppPkg = nextVideoPkg;
-        if (videoChanged && videoMixMode) applyEffectsToAllSessions();
-
-        boolean npChanged = setNowPlaying(np);
-        if (npChanged) refreshNotification();
-        if (appsChanged || npChanged) broadcastAppsChanged();
-    }
-
-    private boolean setNowPlaying(String pkg) {
-        if (eq(pkg, nowPlayingPkg)) return false;
-        nowPlayingPkg = pkg;
-        return true;
-    }
-
-    private static boolean eq(String a, String b) {
-        return a == null ? b == null : a.equals(b);
-    }
-
-    private void broadcastAppsChanged() {
-        Intent b = new Intent(ACTION_APPS_CHANGED);
-        b.setPackage(getPackageName());
-        sendBroadcast(b);
-    }
-
-    private String appLabel(String pkg) {
-        if (pkg == null) return null;
-        try {
-            PackageManager pm = getPackageManager();
-            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
-        } catch (Throwable t) {
-            return pkg;
-        }
+        applyEffectsToAllSessions(
+            (float) prof.optDouble("balanceDb", 0.0),
+            (float) prof.optDouble("boostDb", 0.0),
+            prof.optBoolean("limiter", true)
+        );
     }
 
     public static class DeviceInfoSnapshot {
@@ -503,12 +315,12 @@ public class AudioEngineService extends Service {
         ctx.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             .edit()
             .remove("prof_" + deviceKey)
-            .remove("apps_" + deviceKey)
             .apply();
     }
 
     @Override
     public void onCreate() {
+        instance = this;
         super.onCreate();
         createChannel();
         sessionMap.put(0, new SessionEffects());
@@ -531,58 +343,7 @@ public class AudioEngineService extends Service {
             playbackCallback = new AudioManager.AudioPlaybackCallback() {
                 @Override
                 public void onPlaybackConfigChanged(List<AudioPlaybackConfiguration> configs) {
-                    int count = configs != null ? configs.size() : 0;
-                    boolean hasMovie = false;
-                    boolean sidReadable = count > 0;
-                    boolean unannouncedPlayer = false;
-                    if (configs != null) {
-                        for (AudioPlaybackConfiguration cfg : configs) {
-                            try {
-                                AudioAttributes attrs = cfg.getAudioAttributes();
-                                if (attrs != null && attrs.getContentType() == AudioAttributes.CONTENT_TYPE_MOVIE) {
-                                    hasMovie = true;
-                                }
-                            } catch (Throwable ignored) {}
-                            try {
-                                int sid = (Integer) AudioPlaybackConfiguration.class
-                                    .getMethod("getSessionId")
-                                    .invoke(cfg);
-                                if (sid <= 0) sidReadable = false;
-                                else if (!sessionMap.containsKey(sid)) unannouncedPlayer = true;
-                            } catch (Throwable ignored) {
-                                sidReadable = false;
-                            }
-                        }
-                    }
-
-                    // Track change / seek briefly drops playback to 0 players: keep the
-                    // current mode (and the effects) untouched instead of flipping.
-                    if (count > 0) {
-                        boolean announced = hasAnnouncedSession();
-                        boolean desired = hasMovie
-                            || (sidReadable ? unannouncedPlayer : !announced);
-                        if (desired != videoMixMode) {
-                            if (!videoModePending || pendingVideoMode != desired) {
-                                pendingVideoMode = desired;
-                                mainHandler.removeCallbacks(videoModeCommitTask);
-                                videoModePending = false;
-                                mainHandler.postDelayed(videoModeCommitTask, VIDEO_MODE_DEBOUNCE_MS);
-                                videoModePending = true;
-                            }
-                        } else {
-                            mainHandler.removeCallbacks(videoModeCommitTask);
-                            videoModePending = false;
-                        }
-                        // Playback (re)started: make sure effects exist. This only creates
-                        // missing effects / updates params; it never toggles live ones.
-                        if (lastPlaybackCount == 0) reapplyFromProfile();
-                    } else {
-                        mainHandler.removeCallbacks(videoModeCommitTask);
-                        videoModePending = false;
-                    }
-                    lastPlaybackCount = count;
-                    // Which app is playing? (media session state can lag the audio track a bit)
-                    scheduleAppDetect(250);
+                    evaluatePlayback(configs, false);
                 }
             };
             audioManager.registerAudioPlaybackCallback(playbackCallback, mainHandler);
@@ -606,25 +367,13 @@ public class AudioEngineService extends Service {
                         videoMixMode = false;
                         releaseSessionEffects(sessionMap.get(0));
                     }
-                    SessionEffects se = sessionMap.get(sessionId);
-                    if (se == null) {
-                        se = new SessionEffects();
-                        sessionMap.put(sessionId, se);
-                    }
-                    String pkg = intent.getStringExtra(AudioEffect.EXTRA_PACKAGE_NAME);
-                    if (pkg != null && !pkg.isEmpty() && !pkg.equals(getPackageName())) {
-                        se.pkg = pkg;
-                        lastAnnouncedPkg = pkg;
-                        if (isHeadphoneConnected && recordApp(AudioEngineService.this, currentDeviceKey, pkg, true)) {
-                            broadcastAppsChanged();
-                        }
+                    if (!sessionMap.containsKey(sessionId)) {
+                        sessionMap.put(sessionId, new SessionEffects());
                     }
                     syncActiveDeviceAndApply();
-                    scheduleAppDetect(300);
                 } else if (AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION.equals(action)) {
                     SessionEffects se = sessionMap.remove(sessionId);
                     releaseSessionEffects(se);
-                    scheduleAppDetect(300);
                 }
             }
         };
@@ -645,6 +394,11 @@ public class AudioEngineService extends Service {
             isRunning = false;
             stopForeground(true);
             stopSelf();
+            startRequestedAt = 0L;
+            Intent stopped = new Intent(ACTION_DEVICE_CHANGED);
+            stopped.setPackage(getPackageName());
+            sendBroadcast(stopped);
+            refreshTile(this);
             return START_NOT_STICKY;
         }
 
@@ -661,80 +415,58 @@ public class AudioEngineService extends Service {
             }
         }
 
+        boolean wasRunning = isRunning;
         isRunning = true;
+        if (!wasRunning && audioManager != null) {
+            // Something may already be playing (e.g. Hotstar before SoundPulse started):
+            // pick Music/Video mode now instead of waiting for the next playback change.
+            try {
+                evaluatePlayback(audioManager.getActivePlaybackConfigurations(), true);
+            } catch (Throwable ignored) {}
+        }
         syncActiveDeviceAndApply();
         return START_STICKY;
     }
 
     private void syncActiveDeviceAndApply() {
         DeviceInfoSnapshot snap = detectActiveOutput(this);
-        boolean deviceChanged = !snap.key.equals(currentDeviceKey);
         currentDeviceKey = snap.key;
         currentDeviceName = snap.name;
         isHeadphoneConnected = snap.isHeadphone;
 
         if (!snap.isHeadphone) {
             releaseAllEffects();
+            startForegroundWithNotif("Waiting for headphones…");
         } else {
             JSONObject prof = loadProfile(this, snap.key);
             String displayName = prof.optString("deviceName", snap.name);
             if (displayName.isEmpty()) displayName = snap.name;
             currentDeviceName = displayName;
-            if (deviceChanged && lastAnnouncedPkg != null) {
-                recordApp(this, snap.key, lastAnnouncedPkg, true);
-            }
 
-            if (!prof.optBoolean("enabled", true)) {
+            boolean enabled = prof.optBoolean("enabled", true);
+            float balanceDb = (float) prof.optDouble("balanceDb", 0.0);
+            float boostDb = (float) prof.optDouble("boostDb", 0.0);
+            boolean limiterOn = prof.optBoolean("limiter", true);
+
+            if (!enabled) {
                 releaseAllEffects();
+                startForegroundWithNotif(displayName + " · Paused");
             } else {
-                applyEffectsToAllSessions();
+                applyEffectsToAllSessions(balanceDb, boostDb, limiterOn);
+                String balStr = Math.abs(balanceDb) < 0.05f ? "Center" : String.format(java.util.Locale.US, "%+.1f dB", balanceDb);
+                String summary = String.format(
+                    java.util.Locale.US,
+                    "%s · Bal %s · Boost +%d dB",
+                    displayName, balStr, Math.round(boostDb)
+                );
+                startForegroundWithNotif(summary);
             }
         }
-        refreshNotification();
 
         Intent bcast = new Intent(ACTION_DEVICE_CHANGED);
         bcast.setPackage(getPackageName());
         sendBroadcast(bcast);
-        if (deviceChanged) broadcastAppsChanged();
-        scheduleAppDetect(200);
-    }
-
-    /** Resolved settings for one app on the current headphone. null = SoundPulse off for it. */
-    private static float[] resolveForApp(JSONObject prof, JSONObject rules, String pkg) {
-        float bal = (float) prof.optDouble("balanceDb", 0.0);
-        float boost = (float) prof.optDouble("boostDb", 0.0);
-        JSONObject rule = (pkg != null && rules != null) ? rules.optJSONObject(pkg) : null;
-        if (rule != null) {
-            if (!rule.optBoolean("enabled", true)) return null;
-            if ("custom".equals(rule.optString("mode", "follow"))) {
-                bal = (float) rule.optDouble("balanceDb", 0.0);
-                boost = (float) rule.optDouble("boostDb", 0.0);
-            }
-        }
-        return new float[]{bal, boost};
-    }
-
-    private void refreshNotification() {
-        if (!isHeadphoneConnected) {
-            startForegroundWithNotif("Waiting for headphones…");
-            return;
-        }
-        JSONObject prof = loadProfile(this, currentDeviceKey);
-        if (!prof.optBoolean("enabled", true)) {
-            startForegroundWithNotif(currentDeviceName + " · Paused");
-            return;
-        }
-        String np = nowPlayingPkg;
-        float[] v = resolveForApp(prof, loadAppRules(this, currentDeviceKey), np);
-        String head = currentDeviceName + (np != null ? " · " + appLabel(np) : "");
-        if (v == null) {
-            startForegroundWithNotif(head + " · Off for this app");
-            return;
-        }
-        String balStr = Math.abs(v[0]) < 0.05f ? "Center" : String.format(java.util.Locale.US, "%+.1f dB", v[0]);
-        startForegroundWithNotif(String.format(
-            java.util.Locale.US, "%s · Bal %s · Boost +%d dB", head, balStr, Math.round(v[1])
-        ));
+        refreshTile(this);
     }
 
     private void startForegroundWithNotif(String summary) {
@@ -757,7 +489,6 @@ public class AudioEngineService extends Service {
             .setContentIntent(openPi)
             .addAction(new Notification.Action.Builder(null, "Turn Off", stopPi).build())
             .setOngoing(true)
-            .setOnlyAlertOnce(true)
             .build();
 
         if (Build.VERSION.SDK_INT >= 29) {
@@ -767,19 +498,22 @@ public class AudioEngineService extends Service {
         }
     }
 
-    private void applyEffectsToAllSessions() {
+    private void applyEffectsToAllSessions(float balanceDb, float boostDb, boolean limiterOn) {
         lastError = "";
-        if (!isHeadphoneConnected) {
-            releaseAllEffects();
-            return;
-        }
-        JSONObject prof = loadProfile(this, currentDeviceKey);
-        if (!prof.optBoolean("enabled", true)) {
-            releaseAllEffects();
-            return;
-        }
-        boolean limiterOn = prof.optBoolean("limiter", true);
-        JSONObject rules = loadAppRules(this, currentDeviceKey);
+
+        float clampedBal = Math.max(-10.0f, Math.min(10.0f, balanceDb));
+        boolean needBalance = Math.abs(clampedBal) >= 0.05f;
+        boolean needBoost = boostDb > 0.05f;
+
+        // Targets. At Center + 0 dB boost the ramp fades everything to 0 and then
+        // releases the effects, so native sound / Dolby / OReality is untouched.
+        // Constant-loudness symmetric pan (-10.0 to +10.0 dB => -5.0 to +5.0 dB per ear).
+        tgtNeedDp = needBalance;
+        tgtLeftDb = needBalance ? -clampedBal / 2.0f : 0f;
+        tgtRightDb = needBalance ? clampedBal / 2.0f : 0f;
+        tgtMb = needBoost ? Math.max(0, Math.min(2000, Math.round(boostDb * 100f))) : 0;
+        // Limiter only enabled when boosting volume (> 0 dB) so normal dynamics/bass are never squashed.
+        tgtLimiter = needBoost && limiterOn;
 
         boolean anyDp = false;
         boolean anyLe = false;
@@ -797,23 +531,6 @@ public class AudioEngineService extends Service {
                 continue;
             }
 
-            // Settings for the app that owns this session (session 0 = detected video app).
-            float[] v = resolveForApp(prof, rules, sid == 0 ? videoAppPkg : se.pkg);
-            float bal = v == null ? 0f : Math.max(-10.0f, Math.min(10.0f, v[0]));
-            float boost = v == null ? 0f : v[1];
-            boolean needBalance = Math.abs(bal) >= 0.05f;
-            boolean needBoost = boost > 0.05f;
-
-            // Targets. At Center + 0 dB boost (or app switched off) the ramp fades to 0 and
-            // then releases the effects, so native sound / Dolby / OReality is untouched.
-            // Constant-loudness symmetric pan (-10.0 to +10.0 dB => -5.0 to +5.0 dB per ear).
-            se.needDp = needBalance;
-            se.tgtLeftDb = needBalance ? -bal / 2.0f : 0f;
-            se.tgtRightDb = needBalance ? bal / 2.0f : 0f;
-            se.tgtMb = needBoost ? Math.max(0, Math.min(2000, Math.round(boost * 100f))) : 0;
-            // Limiter only enabled when boosting volume (> 0 dB) so normal dynamics/bass are never squashed.
-            se.limiter = needBoost && limiterOn;
-
             // DynamicsProcessing: pure gain only — NO PreEq, NO Mbc, NO PostEq.
             // The limiter stage is always present but only ENABLED while boosting, so
             // toggling boost never rebuilds the effect mid-song.
@@ -827,11 +544,11 @@ public class AudioEngineService extends Service {
                     se.dp.setInputGainbyChannel(1, 0f);
                 }
                 if (se.dp != null) {
-                    if (se.limiterEnabled == null || se.limiterEnabled != se.limiter) {
+                    if (se.limiterEnabled == null || se.limiterEnabled != tgtLimiter) {
                         se.dp.setLimiterAllChannelsTo(new DynamicsProcessing.Limiter(
-                            true, se.limiter, 0, 1.0f, 60.0f, 4.0f, -0.5f, 0.0f
+                            true, tgtLimiter, 0, 1.0f, 60.0f, 4.0f, -0.5f, 0.0f
                         ));
-                        se.limiterEnabled = se.limiter;
+                        se.limiterEnabled = tgtLimiter;
                     }
                     if (!se.dp.getEnabled()) se.dp.setEnabled(true);
                     anyDp = true;
@@ -880,6 +597,71 @@ public class AudioEngineService extends Service {
                 DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, false, 0, false, 0, false, 0, true
             ).build());
         }
+    }
+
+    /**
+     * Decides Music vs Video mode from the current players. {@code immediate} skips the
+     * debounce: used when the engine starts while something is already playing, because
+     * the playback callback only fires on changes and would otherwise never switch modes.
+     */
+    private void evaluatePlayback(List<AudioPlaybackConfiguration> configs, boolean immediate) {
+        int count = configs != null ? configs.size() : 0;
+        boolean hasMovie = false;
+        boolean sidReadable = count > 0;
+        boolean unannouncedPlayer = false;
+        if (configs != null) {
+            for (AudioPlaybackConfiguration cfg : configs) {
+                try {
+                    AudioAttributes attrs = cfg.getAudioAttributes();
+                    if (attrs != null && attrs.getContentType() == AudioAttributes.CONTENT_TYPE_MOVIE) {
+                        hasMovie = true;
+                    }
+                } catch (Throwable ignored) {}
+                try {
+                    int sid = (Integer) AudioPlaybackConfiguration.class
+                        .getMethod("getSessionId")
+                        .invoke(cfg);
+                    if (sid <= 0) sidReadable = false;
+                    else if (!sessionMap.containsKey(sid)) unannouncedPlayer = true;
+                } catch (Throwable ignored) {
+                    sidReadable = false;
+                }
+            }
+        }
+
+        // Track change / seek briefly drops playback to 0 players: keep the
+        // current mode (and the effects) untouched instead of flipping.
+        if (count > 0) {
+            boolean announced = hasAnnouncedSession();
+            boolean desired = hasMovie
+                || (sidReadable ? unannouncedPlayer : !announced);
+            if (immediate) {
+                mainHandler.removeCallbacks(videoModeCommitTask);
+                videoModePending = false;
+                if (desired != videoMixMode) {
+                    videoMixMode = desired;
+                    if (!videoMixMode) releaseSessionEffects(sessionMap.get(0));
+                }
+            } else if (desired != videoMixMode) {
+                if (!videoModePending || pendingVideoMode != desired) {
+                    pendingVideoMode = desired;
+                    mainHandler.removeCallbacks(videoModeCommitTask);
+                    videoModePending = false;
+                    mainHandler.postDelayed(videoModeCommitTask, VIDEO_MODE_DEBOUNCE_MS);
+                    videoModePending = true;
+                }
+            } else {
+                mainHandler.removeCallbacks(videoModeCommitTask);
+                videoModePending = false;
+            }
+            // Playback (re)started: make sure effects exist. This only creates
+            // missing effects / updates params; it never toggles live ones.
+            if (lastPlaybackCount == 0 && !immediate) reapplyFromProfile();
+        } else {
+            mainHandler.removeCallbacks(videoModeCommitTask);
+            videoModePending = false;
+        }
+        lastPlaybackCount = count;
     }
 
     private boolean hasAnnouncedSession() {
@@ -946,14 +728,13 @@ public class AudioEngineService extends Service {
         }
         mainHandler.removeCallbacks(rampTask);
         mainHandler.removeCallbacks(videoModeCommitTask);
-        mainHandler.removeCallbacks(appDetectTask);
-        stopMediaListener();
-        nowPlayingPkg = null;
         if (sessionReceiver != null) {
             try { unregisterReceiver(sessionReceiver); } catch (Throwable ignored) {}
         }
         releaseAllEffects();
         isRunning = false;
+        if (instance == this) instance = null;
+        refreshTile(this);
         super.onDestroy();
     }
 
