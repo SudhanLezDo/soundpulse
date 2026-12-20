@@ -1,3 +1,149 @@
+/* ===== Material 3 Expressive motion (same block in PricePulse and SoundPulse, keep them identical) =====
+   Springs for anything that moves, short fades for anything that only appears. Nothing loops, and Android's
+   "Remove animations" setting turns all of it off. The curves live in styles.css (--spring-*). */
+const Motion = (() => {
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const curve = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || 'ease-out';
+  const still = () => calm.matches || document.hidden;
+
+  function play(el, frames, name, duration, delay = 0) {
+    if (still() || !el.animate) return null;
+    return el.animate(frames, { duration, delay, easing: curve(name), fill: 'backwards' });
+  }
+
+  /** Sheets, toasts and bars that are hidden with `.hidden` first play their way out (CSS: `.leaving`). */
+  function exits(selector, ms = 260) {
+    document.querySelectorAll(selector).forEach((el) => {
+      let was = el.classList.contains('hidden');
+      let timer = 0;
+      new MutationObserver(() => {
+        const now = el.classList.contains('hidden');
+        if (now === was) return;
+        was = now;
+        clearTimeout(timer);
+        if (now && !still()) {
+          el.classList.add('leaving');
+          timer = setTimeout(() => el.classList.remove('leaving'), ms);
+        } else {
+          el.classList.remove('leaving');
+        }
+      }).observe(el, { attributes: true, attributeFilter: ['class'] });
+    });
+  }
+
+  /** The parts of a page come up into place one after another, once, the first time the page is shown. */
+  const arrived = new WeakSet();
+  function arrive(box) {
+    if (!box || arrived.has(box)) return;
+    arrived.add(box);
+    [...box.children].filter((el) => el.offsetParent).slice(0, 10).forEach((el, i) => {
+      play(el, [{ transform: 'translateY(36px) scale(0.95)' }, { transform: 'none' }], '--spring-slow-spatial', 600, i * 45);
+      play(el, [{ opacity: 0 }, {}], '--spring-default-effects', 220, i * 45);
+    });
+  }
+
+  /** Call before a list is rebuilt, then call the result after: kept rows spring to their new place, new ones pop in,
+      removed ones shrink away. */
+  function list(box, rows, key) {
+    const at = (el, b) => { const r = el.getBoundingClientRect(); return { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height, top: r.top, bottom: r.bottom }; };
+    const seen = (r) => r.bottom > 0 && r.top < innerHeight;
+    const b0 = box.getBoundingClientRect();
+    const before = new Map([...box.querySelectorAll(rows)].map((el) => [el.dataset[key], { el, r: at(el, b0) }]));
+    return () => {
+      if (still() || !box.offsetParent) return;
+      const b1 = box.getBoundingClientRect();
+      const now = [...box.querySelectorAll(rows)].map((el) => ({ el, r: at(el, b1), old: before.get(el.dataset[key]) }));
+      let order = 0;
+      now.forEach(({ el, r, old }) => {
+        before.delete(el.dataset[key]);
+        if (old) {
+          const dx = old.r.x - r.x;
+          const dy = old.r.y - r.y;
+          if ((Math.abs(dx) > 1 || Math.abs(dy) > 1) && (seen(r) || seen(old.r))) {
+            play(el, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], '--spring-default-spatial', 500);
+          }
+        } else if (seen(r)) {
+          const wait = Math.min(order++, 8) * 45;
+          play(el, [{ transform: 'translateY(28px) scale(0.92)' }, { transform: 'none' }], '--spring-default-spatial', 500, wait);
+          play(el, [{ opacity: 0 }, {}], '--spring-default-effects', 200, wait);
+        }
+      });
+      [...before.values()].filter(({ r }) => seen(r)).slice(0, 6).forEach(({ el, r }) => {
+        const ghost = el.cloneNode(true);
+        ghost.className += ' motion-ghost';
+        Object.assign(ghost.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+        ghost.setAttribute('aria-hidden', 'true');
+        box.appendChild(ghost);
+        const a = play(ghost, [{ transform: 'none', opacity: 1 }, { transform: 'scale(0.86)', opacity: 0 }], '--spring-default-effects', 200);
+        if (a) a.onfinish = a.oncancel = () => ghost.remove(); else ghost.remove();
+      });
+    };
+  }
+
+  /** Only the characters that changed roll: up for more, down for less. Very fast changes (a dragged slider) just show. */
+  const number = (s) => { const m = String(s).replace(/[−–]/g, '-').match(/-?\d[\d,]*\.?\d*/); return m ? Number(m[0].replace(/,/g, '')) : 0; };
+  function roll(el, value, about = '') {
+    const text = String(value);
+    const old = el.__roll;
+    const t = performance.now();
+    if (old && old.text === text && old.about === about) return;
+    el.__roll = { text, about, t };
+    clearTimeout(el.__rollEnd);
+    if (!old || old.about !== about || t - old.t < 90 || still() || !el.offsetParent) { el.textContent = text; return; }
+    const from = number(text) >= number(old.text) ? 1 : -1;
+    const shift = old.text.length - text.length;
+    el.textContent = '';
+    [...text].forEach((c, i) => {
+      if (c === old.text[i + shift]) { el.append(c); return; }
+      const s = document.createElement('span');
+      s.className = 'motion-char';
+      s.textContent = c;
+      el.append(s);
+      play(s, [{ transform: `translateY(${from * 70}%)` }, { transform: 'none' }], '--spring-fast-spatial', 350);
+      play(s, [{ opacity: 0 }, {}], '--spring-fast-effects', 150);
+    });
+    el.__rollEnd = setTimeout(() => { el.textContent = text; }, 380);
+  }
+
+  /** A quick bounce when something changes: a badge, the power sign, a tab that was chosen. */
+  function bump(el, turn = -14, size = 0.28) {
+    if (el) play(el, [{ transform: `scale(${1 + size}) rotate(${turn}deg)` }, { transform: 'none' }], '--spring-bouncy', 600);
+  }
+
+  /** A range slider springs to [to] instead of jumping (presets, buttons, volume keys). Only the picture moves. */
+  function slide(input, to) {
+    slideStop(input);
+    let x = Number(input.value);
+    const target = Number(to);
+    const span = Number(input.max) - Number(input.min) || 1;
+    if (still() || input.classList.contains('is-grabbed') || !input.offsetParent || Math.abs(target - x) < span * 0.015) { input.value = target; return; }
+    const step = input.step;
+    let v = 0;
+    let last = 0;
+    const run = { frame: 0, end: () => { cancelAnimationFrame(run.frame); input.step = step; input.__slide = null; } };
+    input.__slide = run;
+    input.step = 'any';
+    const tick = (now) => {
+      const dt = Math.min(0.032, last ? (now - last) / 1000 : 0.016);
+      last = now;
+      for (let i = 0; i < 4; i++) { v += (380 * (target - x) - 2 * 0.8 * Math.sqrt(380) * v) * (dt / 4); x += v * (dt / 4); }
+      if (Math.abs(target - x) < span * 0.001 && Math.abs(v) < span * 0.01) { run.end(); input.value = target; return; }
+      input.value = x;
+      run.frame = requestAnimationFrame(tick);
+    };
+    run.frame = requestAnimationFrame(tick);
+  }
+  function slideStop(input) { input.__slide?.end(); }
+
+  /** Light and dark melt into each other. */
+  function melt(change) {
+    if (still() || !document.startViewTransition) { change(); return; }
+    document.startViewTransition(change);
+  }
+
+  return { exits, arrive, list, roll, bump, slide, slideStop, melt };
+})();
+
 (() => {
   const $ = (id) => document.getElementById(id);
   const THEME_KEY = 'soundpulse_theme_v1';
@@ -23,8 +169,8 @@
       navigator.vibrate(type === 'tick' ? 3 : 6);
     }
   }
-  const APP_VERSION_CODE = 43;
-  const APP_VERSION_NAME = '1.2.40';
+  const APP_VERSION_CODE = 44;
+  const APP_VERSION_NAME = '1.2.41';
 
   const state = {
     deviceKey: 'speaker',
@@ -125,6 +271,7 @@
     if (idx === -1) return;
     if (activeTab !== tabName) haptic('tick', 'nav');
     activeTab = tabName;
+    Motion.arrive($(`view-${tabName}`).firstElementChild);
     $('pagesTrack').style.transform = `translate3d(${-idx * 50}%, 0, 0)`;
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.tab === tabName);
@@ -224,8 +371,8 @@
     themeWrap.querySelectorAll('.m3-menu-item').forEach((item) => {
       item.addEventListener('click', (e) => {
         e.stopPropagation();
-        applyTheme(item.dataset.value);
         closeAllMenus();
+        Motion.melt(() => applyTheme(item.dataset.value));
       });
     });
     document.addEventListener('click', closeAllMenus);
@@ -236,21 +383,23 @@
   }
 
   function syncUI() {
-    $('balanceSlider').value = state.balanceDb;
-    $('boostSlider').value = state.boostDb;
+    Motion.slide($('balanceSlider'), state.balanceDb);
+    Motion.slide($('boostSlider'), state.boostDb);
     $('limiterToggle').checked = Boolean(state.limiter);
 
     if (Math.abs(state.balanceDb) < 0.05) {
-      $('balanceLabel').textContent = '0.0 dB · Center';
+      Motion.roll($('balanceLabel'), '0.0 dB · Center');
     } else if (state.balanceDb < 0) {
-      $('balanceLabel').textContent = `${state.balanceDb.toFixed(1)} dB · Left`;
+      Motion.roll($('balanceLabel'), `${state.balanceDb.toFixed(1)} dB · Left`);
     } else {
-      $('balanceLabel').textContent = `+${state.balanceDb.toFixed(1)} dB · Right`;
+      Motion.roll($('balanceLabel'), `+${state.balanceDb.toFixed(1)} dB · Right`);
     }
 
-    $('boostDbVal').textContent = `+${state.boostDb} dB`;
+    Motion.roll($('boostDbVal'), `+${state.boostDb} dB`);
 
-    $('headerPowerBtn').classList.toggle('active', state.enabled);
+    const power = $('headerPowerBtn');
+    if (power.classList.contains('active') !== state.enabled) Motion.bump(power.querySelector('svg'), state.enabled ? -40 : 40, 0.2);
+    power.classList.toggle('active', state.enabled);
     $('pagesTrack').classList.toggle('power-blurred', !state.enabled);
     $('powerOverlay').classList.toggle('hidden', state.enabled);
 
@@ -354,6 +503,7 @@
       if (e.touches.length !== 1) return;
       const t = e.touches[0];
       if (!isOnThumb(t.clientX, t.clientY)) return;
+      Motion.slideStop(slider);
       grabbed = true;
       slider.classList.add('is-grabbed');
       if (e.cancelable) e.preventDefault();
@@ -376,6 +526,7 @@
     host.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') return;
       if (!isOnThumb(e.clientX, e.clientY)) return;
+      Motion.slideStop(slider);
       grabbed = true;
       slider.classList.add('is-grabbed');
       host.setPointerCapture?.(e.pointerId);
@@ -445,7 +596,7 @@
     state.amoled = e.target.checked;
     localStorage.setItem(AMOLED_KEY, String(state.amoled));
     haptic(state.amoled ? 'toggle_on' : 'toggle_off', 'nav');
-    applyTheme(state.theme);
+    Motion.melt(() => applyTheme(state.theme));
   });
 
   $('sliderHapticsToggle')?.addEventListener('change', (e) => {
@@ -490,26 +641,30 @@
     lastSliderVolTs = Date.now();
     const step = Math.round(pct / 5);
     if (step !== lastVolStep) { haptic('tick', 'slider'); lastVolStep = step; }
-    $('mediaVolVal').textContent = `${pct}%`;
+    Motion.roll($('mediaVolVal'), `${pct}%`);
     window.SoundBridge?.setMediaVolumePercent(pct);
   });
   window.onMediaVolumeChanged = (pct) => {
     if (Date.now() - lastSliderVolTs < 250) return;
     const clamped = Math.max(0, Math.min(100, Math.round(Number(pct))));
-    $('mediaVolSlider').value = clamped;
-    $('mediaVolVal').textContent = `${clamped}%`;
+    Motion.slide($('mediaVolSlider'), clamped);
+    Motion.roll($('mediaVolVal'), `${clamped}%`);
   };
 
+  let shownProfiles = '';
   function renderProfilesList() {
     const el = $('profilesList');
     if (!el) return;
     let list = [];
     try { list = JSON.parse(window.SoundBridge?.getAllProfiles?.() || '[]'); } catch {}
+    const settle = Motion.list(el, '.profile-item:not(.motion-ghost)', 'key');
     if (!list.length) {
       el.innerHTML = '<p class="calib-desc">No saved headphones yet. Connect wired, USB, or Bluetooth headphones and adjust your balance to save its profile automatically.</p>';
+      shownProfiles = '';
+      settle();
       return;
     }
-    el.innerHTML = list.map((p) => {
+    const rows = list.map((p) => {
       const activeTag = p.deviceKey === state.deviceKey ? ' · Connected' : '';
       const rawBal = Number(p.balanceDb || 0);
       const bal = Math.abs(rawBal) < 0.05
@@ -528,6 +683,10 @@
         </div>
       `;
     }).join('');
+    if (rows === shownProfiles) return;
+    shownProfiles = rows;
+    el.innerHTML = rows;
+    settle();
 
     el.querySelectorAll('[data-del]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -586,10 +745,12 @@
   if (window.SoundBridge?.getMediaVolumePercent) {
     const v = window.SoundBridge.getMediaVolumePercent();
     $('mediaVolSlider').value = v;
-    $('mediaVolVal').textContent = `${v}%`;
+    Motion.roll($('mediaVolVal'), `${v}%`);
   }
   window.onAudioDeviceChanged();
   renderProfilesList();
+  Motion.exits('.sheet-backdrop, .power-overlay', 240);
+  Motion.arrive($('view-menu').firstElementChild);
 
   // OTA In-App Updater
   let pendingUpdateUrl = null;
@@ -659,7 +820,10 @@
     }
   }
 
-  $('checkUpdateBtn')?.addEventListener('click', () => checkForUpdate(true));
+  $('checkUpdateBtn')?.addEventListener('click', () => {
+    $('checkUpdateBtn').classList.add('is-busy');
+    checkForUpdate(true).finally(() => $('checkUpdateBtn').classList.remove('is-busy'));
+  });
   $('closeUpdateSheetBtn')?.addEventListener('click', () => updateSheet?.classList.add('hidden'));
   $('laterUpdateBtn')?.addEventListener('click', () => updateSheet?.classList.add('hidden'));
   updateSheet?.addEventListener('click', (e) => { if (e.target === updateSheet) updateSheet.classList.add('hidden'); });

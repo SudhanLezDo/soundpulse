@@ -967,3 +967,116 @@ html, body {
   border: 0;
   box-shadow: inset 0 0 0 0.7px var(--frost-rim);
 }
+
+/* ===== Material 3 Expressive motion (same block in PricePulse and SoundPulse, see Motion in app.js) =====
+   The real springs of MotionScheme.expressive() as linear() curves: spatial ones may overshoot a little, effects ones
+   (colour, opacity) never do. Use each with its own duration: fast 350ms, default 500ms, slow 600ms; effects 150 / 200 /
+   300ms. Older WebViews keep the cubic-bezier versions from the top of this file. */
+:root { --spring-slow-spatial: cubic-bezier(0.39, 1.29, 0.35, 0.98); --spring-bouncy: cubic-bezier(0.34, 1.8, 0.4, 1); }
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring-fast-spatial: linear(0, 0.054, 0.185, 0.352, 0.527, 0.69, 0.827, 0.934, 1.011, 1.06, 1.086, 1.095, 1.091, 1.079, 1.063, 1.047, 1.031, 1.018, 1.007, 1, 0.995, 0.992, 0.991, 0.991, 0.992, 0.994, 0.995, 0.997, 1);
+    --spring-default-spatial: linear(0, 0.05, 0.166, 0.31, 0.455, 0.589, 0.703, 0.796, 0.868, 0.921, 0.959, 0.984, 1, 1.01, 1.014, 1.015, 1.014, 1.013, 1.011, 1.008, 1.006, 1.005, 1.003, 1.002, 1.001, 1.001, 1, 1, 1);
+    --spring-slow-spatial: linear(0, 0.039, 0.132, 0.253, 0.381, 0.504, 0.616, 0.713, 0.793, 0.857, 0.907, 0.945, 0.972, 0.99, 1.003, 1.01, 1.014, 1.015, 1.015, 1.014, 1.012, 1.01, 1.008, 1.006, 1.005, 1.003, 1.002, 1.002, 1);
+    --spring-fast-effects: linear(0, 0.142, 0.381, 0.589, 0.741, 0.842, 0.906, 0.945, 0.968, 0.982, 0.99, 0.994, 0.997, 0.998, 1);
+    --spring-default-effects: linear(0, 0.113, 0.317, 0.511, 0.666, 0.778, 0.856, 0.908, 0.942, 0.964, 0.978, 0.986, 0.992, 0.995, 1);
+    --spring-slow-effects: linear(0, 0.124, 0.342, 0.543, 0.697, 0.805, 0.878, 0.925, 0.954, 0.972, 0.984, 0.99, 0.994, 0.997, 1);
+    --spring-bouncy: linear(0, 0.042, 0.153, 0.311, 0.495, 0.684, 0.864, 1.02, 1.145, 1.235, 1.288, 1.309, 1.3, 1.269, 1.223, 1.167, 1.108, 1.052, 1.002, 0.961, 0.932, 0.913, 0.905, 0.906, 0.915, 0.928, 0.945, 0.963, 0.981, 0.997, 1.01, 1.02, 1.026, 1.029, 1.029, 1.027, 1.023, 1.018, 1.012, 1.007, 1);
+  }
+}
+
+/* Corners are real half-heights, not 9999px: from 9999px a corner stays a pill for the whole spring and then snaps */
+.btn { border-radius: 25px; }
+.btn-sm { border-radius: 19px; }
+.chip, .m3-select-btn { border-radius: 20px; }
+.btn, .chip, .m3-select-btn, .icon-btn-sm, .m3-menu-item {
+  transition: transform 350ms var(--spring-fast-spatial), border-radius 350ms var(--spring-fast-spatial),
+    opacity 150ms var(--spring-fast-effects), background-color 200ms var(--spring-default-effects), color 200ms var(--spring-default-effects);
+}
+.chip.active { border-radius: 12px; }
+.btn:active, .btn.is-pressed { border-radius: 14px; }
+.btn-sm:active, .btn-sm.is-pressed, .chip:active, .chip.is-pressed, .m3-select-btn:active, .m3-select-btn.is-pressed { border-radius: 10px; }
+.icon-btn-sm:active, .icon-btn-sm.is-pressed { border-radius: 17px; }
+.m3-menu-item:active { border-radius: 18px; }
+.m3-switch:active .m3-switch-track::before { width: 22px; height: 22px; }
+.nav-item.is-pressed svg { transform: scale(0.82) rotate(-8deg); }
+.nav-item svg { transition: transform 350ms var(--spring-fast-spatial); }
+
+/* Arriving: sheet rows rise one after another, menu rows follow their menu */
+.sheet-body > *, .m3-menu > * { animation: motionRise 500ms var(--spring-default-spatial) backwards, motionFade 200ms var(--spring-default-effects) backwards; }
+.sheet-body > * { animation-delay: 220ms; }
+.sheet-body > :nth-child(1) { animation-delay: 40ms; }
+.sheet-body > :nth-child(2) { animation-delay: 70ms; }
+.sheet-body > :nth-child(3) { animation-delay: 100ms; }
+.sheet-body > :nth-child(4) { animation-delay: 130ms; }
+.sheet-body > :nth-child(5) { animation-delay: 160ms; }
+.sheet-body > :nth-child(6) { animation-delay: 190ms; }
+.m3-menu > * { animation-name: motionDrop, motionFade; }
+.m3-menu > :nth-child(2) { animation-delay: 30ms; }
+.m3-menu > :nth-child(3) { animation-delay: 60ms; }
+.m3-menu > :nth-child(n+4) { animation-delay: 90ms; }
+@keyframes motionRise { from { transform: translateY(26px) scale(0.97); } }
+@keyframes motionDrop { from { transform: translateY(-10px) scale(0.94); } }
+@keyframes motionFade { from { opacity: 0; } }
+/* a sheet that overshoots shows more sheet, not the page behind it */
+.bottom-sheet { border-bottom: 0; box-shadow: 0 60px 0 var(--surface); }
+
+/* Leaving: `.hidden` is already set, `.leaving` keeps it on screen until it has gone */
+.leaving.hidden { display: flex !important; pointer-events: none; }
+/* only the dimming fades: the sheet itself stays solid while it slides down */
+.sheet-backdrop.leaving { animation: motionDimOut 240ms var(--spring-slow-effects) forwards; }
+.sheet-backdrop.leaving .bottom-sheet { animation: motionSheetOut 240ms cubic-bezier(0.35, 0, 0.9, 0.6) forwards; }
+.sheet-backdrop.leaving .sheet-body > * { animation: none; }
+@keyframes motionDimOut { to { background-color: transparent; backdrop-filter: blur(0); } }
+@keyframes motionFadeOut { to { opacity: 0; } }
+@keyframes motionSheetOut { to { transform: translateY(100%); } }
+
+/* Pieces used by Motion in app.js */
+.motion-char { display: inline-block; white-space: pre; will-change: transform; }
+.motion-ghost { position: absolute !important; margin: 0 !important; pointer-events: none; z-index: 0; }
+/* the Expressive loading sign: one shape keeps turning into the next while something is being fetched */
+.is-busy { pointer-events: none; }
+.is-busy::before {
+  content: ''; display: inline-block; width: 18px; height: 18px; margin-right: 8px; vertical-align: -4px; background: currentColor;
+  animation: motionShapes 3.25s infinite, motionTurn 3.25s linear infinite;
+}
+@keyframes motionShapes {
+  0% { clip-path: polygon(50.0% -0.5%, 57.3% 3.9%, 62.9% 10.3%, 70.0% 10.8%, 79.2% 9.8%, 84.8% 15.2%, 85.1% 24.5%, 87.4% 30.9%, 95.1% 35.4%, 99.8% 42.1%, 96.0% 50.0%, 91.0% 56.5%, 92.4% 63.8%, 94.6% 72.7%, 89.4% 78.6%, 80.3% 80.3%, 74.9% 84.3%, 71.8% 92.8%, 65.5% 97.8%, 57.1% 94.7%, 50.0% 91.5%, 42.9% 94.7%, 34.5% 97.8%, 28.2% 92.8%, 25.1% 84.3%, 19.7% 80.3%, 10.6% 78.6%, 5.4% 72.7%, 7.6% 63.8%, 9.0% 56.5%, 4.0% 50.0%, 0.2% 42.1%, 4.9% 35.4%, 12.6% 30.9%, 14.9% 24.5%, 15.2% 15.2%, 20.8% 9.8%, 30.0% 10.8%, 37.1% 10.3%, 42.7% 3.9%); animation-timing-function: var(--spring-default-spatial); }
+  20% { clip-path: polygon(50.0% 2.0%, 57.3% 4.0%, 63.3% 9.1%, 67.9% 14.8%, 72.3% 19.3%, 77.9% 22.1%, 84.8% 24.7%, 91.5% 28.9%, 95.7% 35.2%, 96.0% 42.7%, 93.0% 50.0%, 89.0% 56.2%, 86.1% 61.7%, 85.2% 67.9%, 84.8% 75.3%, 82.9% 82.9%, 78.2% 88.8%, 71.1% 91.5%, 63.3% 90.9%, 56.2% 89.0%, 50.0% 88.0%, 43.8% 89.0%, 36.7% 90.9%, 28.9% 91.5%, 21.8% 88.8%, 17.1% 82.9%, 15.2% 75.3%, 14.8% 67.9%, 13.9% 61.7%, 11.0% 56.2%, 7.0% 50.0%, 4.0% 42.7%, 4.3% 35.2%, 8.5% 28.9%, 15.2% 24.7%, 22.1% 22.1%, 27.7% 19.3%, 32.1% 14.8%, 36.7% 9.1%, 42.7% 4.0%); animation-timing-function: var(--spring-default-spatial); }
+  40% { clip-path: polygon(50.0% 13.3%, 56.2% 11.2%, 63.0% 9.9%, 70.4% 9.9%, 77.7% 11.9%, 83.9% 16.1%, 88.2% 22.2%, 90.2% 29.5%, 90.3% 36.9%, 89.0% 43.8%, 86.9% 50.0%, 84.3% 55.4%, 81.5% 60.2%, 78.5% 64.5%, 75.3% 68.4%, 71.9% 71.9%, 68.3% 75.2%, 64.5% 78.4%, 60.2% 81.4%, 55.4% 84.2%, 50.0% 86.7%, 43.8% 88.8%, 37.0% 90.1%, 29.6% 90.1%, 22.3% 88.1%, 16.1% 83.9%, 11.8% 77.8%, 9.8% 70.5%, 9.7% 63.1%, 11.0% 56.2%, 13.1% 50.0%, 15.7% 44.6%, 18.5% 39.8%, 21.5% 35.5%, 24.7% 31.6%, 28.1% 28.1%, 31.7% 24.8%, 35.5% 21.6%, 39.8% 18.6%, 44.6% 15.8%); animation-timing-function: var(--spring-default-spatial); }
+  60% { clip-path: polygon(50.0% 1.0%, 57.1% 5.0%, 62.3% 12.0%, 68.1% 14.4%, 76.8% 13.2%, 84.6% 15.4%, 86.8% 23.2%, 85.6% 31.9%, 88.0% 37.7%, 95.0% 42.9%, 99.0% 50.0%, 95.0% 57.1%, 88.0% 62.3%, 85.6% 68.1%, 86.8% 76.8%, 84.6% 84.6%, 76.8% 86.8%, 68.1% 85.6%, 62.3% 88.0%, 57.1% 95.0%, 50.0% 99.0%, 42.9% 95.0%, 37.7% 88.0%, 31.9% 85.6%, 23.2% 86.8%, 15.4% 84.6%, 13.2% 76.8%, 14.4% 68.1%, 12.0% 62.3%, 5.0% 57.1%, 1.0% 50.0%, 5.0% 42.9%, 12.0% 37.7%, 14.4% 31.9%, 13.2% 23.2%, 15.4% 15.4%, 23.2% 13.2%, 31.9% 14.4%, 37.7% 12.0%, 42.9% 5.0%); animation-timing-function: var(--spring-default-spatial); }
+  80% { clip-path: polygon(50.0% 1.0%, 57.5% 2.7%, 63.9% 7.3%, 68.7% 13.3%, 72.4% 19.1%, 76.2% 23.8%, 80.9% 27.6%, 86.7% 31.3%, 92.7% 36.1%, 97.3% 42.5%, 99.0% 50.0%, 97.3% 57.5%, 92.7% 63.9%, 86.7% 68.7%, 80.9% 72.4%, 76.2% 76.2%, 72.4% 80.9%, 68.7% 86.7%, 63.9% 92.7%, 57.5% 97.3%, 50.0% 99.0%, 42.5% 97.3%, 36.1% 92.7%, 31.3% 86.7%, 27.6% 80.9%, 23.8% 76.2%, 19.1% 72.4%, 13.3% 68.7%, 7.3% 63.9%, 2.7% 57.5%, 1.0% 50.0%, 2.7% 42.5%, 7.3% 36.1%, 13.3% 31.3%, 19.1% 27.6%, 23.8% 23.8%, 27.6% 19.1%, 31.3% 13.3%, 36.1% 7.3%, 42.5% 2.7%); animation-timing-function: var(--spring-default-spatial); }
+  100% { clip-path: polygon(50.0% -0.5%, 57.3% 3.9%, 62.9% 10.3%, 70.0% 10.8%, 79.2% 9.8%, 84.8% 15.2%, 85.1% 24.5%, 87.4% 30.9%, 95.1% 35.4%, 99.8% 42.1%, 96.0% 50.0%, 91.0% 56.5%, 92.4% 63.8%, 94.6% 72.7%, 89.4% 78.6%, 80.3% 80.3%, 74.9% 84.3%, 71.8% 92.8%, 65.5% 97.8%, 57.1% 94.7%, 50.0% 91.5%, 42.9% 94.7%, 34.5% 97.8%, 28.2% 92.8%, 25.1% 84.3%, 19.7% 80.3%, 10.6% 78.6%, 5.4% 72.7%, 7.6% 63.8%, 9.0% 56.5%, 4.0% 50.0%, 0.2% 42.1%, 4.9% 35.4%, 12.6% 30.9%, 14.9% 24.5%, 15.2% 15.2%, 20.8% 9.8%, 30.0% 10.8%, 37.1% 10.3%, 42.7% 3.9%); animation-timing-function: var(--spring-default-spatial); }
+}
+@keyframes motionTurn { to { transform: rotate(720deg); } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 300ms; }
+
+/* --- SoundPulse only --- */
+.pages-track { transition: transform 500ms var(--spring-default-spatial), filter 200ms var(--spring-default-effects); }
+.view-inner-bounce { transition: transform 500ms var(--spring-default-spatial); }
+.view-inner-bounce.os-bouncing { transition: none; }
+.header-power-btn { border-radius: 18px; transition: transform 350ms var(--spring-fast-spatial), border-radius 350ms var(--spring-fast-spatial), background-color 200ms var(--spring-default-effects), color 200ms var(--spring-default-effects); }
+.header-power-btn:active, .header-power-btn.is-pressed { border-radius: 11px; }
+.center-power-btn { border-radius: 48px; transition: transform 350ms var(--spring-fast-spatial), border-radius 350ms var(--spring-fast-spatial); }
+.center-power-btn:active, .center-power-btn.is-pressed { border-radius: 30px; }
+.power-overlay-label, .power-overlay-sub { animation: motionRise 500ms 60ms var(--spring-default-spatial) backwards, motionFade 200ms 60ms var(--spring-default-effects) backwards; }
+.power-overlay-sub { animation-delay: 100ms; }
+.power-overlay.leaving { animation: motionFadeOut 220ms var(--spring-default-effects) forwards; }
+.power-overlay.leaving .center-power-btn { animation: motionPowerOut 220ms var(--spring-default-effects) forwards; }
+@keyframes motionPowerOut { to { transform: scale(1.35); opacity: 0; } }
+.headphone-wrap { transition: opacity 200ms var(--spring-default-effects), filter 200ms var(--spring-default-effects); }
+.setting-row { transition: opacity 200ms var(--spring-default-effects); }
+.profiles-list { position: relative; }
+.m3-slider::-webkit-slider-thumb { border-radius: 12px; transition: transform 350ms var(--spring-fast-spatial), border-radius 350ms var(--spring-fast-spatial); }
+.m3-slider.is-grabbed::-webkit-slider-thumb { border-radius: 8px; }
+@media (min-width: 720px) {
+  /* centred sheet: grows in place instead of coming up from the edge */
+  .bottom-sheet { box-shadow: var(--shadow-dock); animation: motionDialogIn 350ms var(--spring-fast-spatial); }
+  .sheet-backdrop.leaving .bottom-sheet { animation: motionDialogOut 200ms var(--spring-default-effects) forwards; }
+}
+@keyframes motionDialogIn { from { transform: scale(0.8); } }
+@keyframes motionDialogOut { to { transform: scale(0.9); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; transition-delay: 0ms !important; }
+}

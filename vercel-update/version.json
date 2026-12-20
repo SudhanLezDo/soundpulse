@@ -1,6 +1,6 @@
 {
-  "versionCode": 43,
-  "versionName": "1.2.40",
-  "notes": "Fixed balance and volume boost not working when a video app (Hotstar etc.) was already playing before SoundPulse started. Removed Liquid Glass.",
+  "versionCode": 44,
+  "versionName": "1.2.41",
+  "notes": "Smoother Material 3 Expressive motion: sliders, buttons, pop-ups and pages now move with real springs.",
   "apkUrl": "https://soundpulse-updates.vercel.app/SoundPulse.apk"
 }
