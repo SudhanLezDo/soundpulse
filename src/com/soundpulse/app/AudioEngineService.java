@@ -399,6 +399,7 @@ public class AudioEngineService extends Service {
             stopped.setPackage(getPackageName());
             sendBroadcast(stopped);
             refreshTile(this);
+            LinkProvider.announce(this);
             return START_NOT_STICKY;
         }
 
@@ -467,6 +468,7 @@ public class AudioEngineService extends Service {
         bcast.setPackage(getPackageName());
         sendBroadcast(bcast);
         refreshTile(this);
+        LinkProvider.announce(this);
     }
 
     private void startForegroundWithNotif(String summary) {
@@ -735,6 +737,7 @@ public class AudioEngineService extends Service {
         isRunning = false;
         if (instance == this) instance = null;
         refreshTile(this);
+        LinkProvider.announce(this);
         super.onDestroy();
     }
 

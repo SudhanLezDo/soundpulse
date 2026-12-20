@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.soundpulse.app"
-    android:versionCode="44"
-    android:versionName="1.2.41">
+    android:versionCode="45"
+    android:versionName="1.2.42">
 
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
 
@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.BLUETOOTH" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <queries><package android:name="com.pulseplayer.app" /></queries>
 
     <application
         android:allowBackup="true"
@@ -66,6 +68,12 @@
                 <action android:name="android.intent.action.HEADSET_PLUG" />
             </intent-filter>
         </receiver>
+
+        <!-- Shared balance: checks itself that the caller is the real Pulse Player -->
+        <provider
+            android:name=".LinkProvider"
+            android:authorities="com.soundpulse.app.link"
+            android:exported="true" />
 
         <provider
             android:name=".ApkFileProvider"

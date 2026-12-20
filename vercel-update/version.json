@@ -1,6 +1,6 @@
 {
-  "versionCode": 44,
-  "versionName": "1.2.41",
-  "notes": "Smoother Material 3 Expressive motion: sliders, buttons, pop-ups and pages now move with real springs.",
+  "versionCode": 45,
+  "versionName": "1.2.42",
+  "notes": "Pulse Player can now show and change your headphone balance, so both apps always share one value.",
   "apkUrl": "https://soundpulse-updates.vercel.app/SoundPulse.apk"
 }
