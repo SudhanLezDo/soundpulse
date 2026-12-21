@@ -16,7 +16,7 @@ import java.security.MessageDigest;
 /**
  * Lets Pulse Player show and change the balance of the connected headphones, so the user has one value for both apps.
  * Only Pulse Player can use it: the caller's package name and signing certificate are checked on every call.
- * "get" returns the state, "set" changes balanceDb (and nothing else). Changes are announced on {@link #STATE}.
+ * "get" returns the state, "set" changes balanceDb and/or boostDb (0 to 20) and nothing else. Changes are announced on {@link #STATE}.
  */
 public class LinkProvider extends ContentProvider {
     public static final Uri STATE = Uri.parse("content://com.soundpulse.app.link/state");
@@ -48,11 +48,14 @@ public class LinkProvider extends ContentProvider {
             AudioEngineService.DeviceInfoSnapshot out = AudioEngineService.detectActiveOutput(ctx);
             JSONObject prof = AudioEngineService.loadProfile(ctx, out.key);
             boolean working = AudioEngineService.isRunning && out.isHeadphone && prof.optBoolean("enabled", true);
-            if ("set".equals(method) && working && extras != null && extras.containsKey("balanceDb")) {
-                float db = extras.getFloat("balanceDb");
-                if (!Float.isNaN(db)) {
+            if ("set".equals(method) && working && extras != null && (extras.containsKey("balanceDb") || extras.containsKey("boostDb"))) {
+                float db = extras.containsKey("balanceDb") ? extras.getFloat("balanceDb") : (float) prof.optDouble("balanceDb", 0.0);
+                float boost = extras.containsKey("boostDb") ? extras.getFloat("boostDb") : (float) prof.optDouble("boostDb", 0.0);
+                if (!Float.isNaN(db) && !Float.isNaN(boost)) {
+                    db = Math.max(-10f, Math.min(10f, db));
+                    boost = Math.max(0f, Math.min(20f, boost));
                     AudioEngineService.saveProfile(ctx, out.key, prof.optString("deviceName", out.name), true, db,
-                        (float) prof.optDouble("boostDb", 0.0), prof.optBoolean("limiter", true), prof.optString("preset", ""));
+                        boost, prof.optBoolean("limiter", true), prof.optString("preset", ""));
                     prof = AudioEngineService.loadProfile(ctx, out.key);
                     AudioEngineService.reapplyIfRunning();
                 }
@@ -64,6 +67,7 @@ public class LinkProvider extends ContentProvider {
             b.putString("deviceName", prof.optString("deviceName", out.name));
             b.putFloat("balanceDb", (float) prof.optDouble("balanceDb", 0.0));
             b.putFloat("boostDb", (float) prof.optDouble("boostDb", 0.0));
+            b.putBoolean("canBoost", true);
             return b;
         } finally {
             Binder.restoreCallingIdentity(id);

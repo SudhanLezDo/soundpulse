@@ -1,6 +1,6 @@
 {
-  "versionCode": 45,
-  "versionName": "1.2.42",
-  "notes": "Pulse Player can now show and change your headphone balance, so both apps always share one value.",
+  "versionCode": 46,
+  "versionName": "1.2.43",
+  "notes": "Pulse Player can now share your booster: its volume above 100 % moves SoundPulse's boost, so the two apps never make it louder twice.",
   "apkUrl": "https://soundpulse-updates.vercel.app/SoundPulse.apk"
 }

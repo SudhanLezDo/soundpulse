@@ -169,8 +169,8 @@ const Motion = (() => {
       navigator.vibrate(type === 'tick' ? 3 : 6);
     }
   }
-  const APP_VERSION_CODE = 45;
-  const APP_VERSION_NAME = '1.2.42';
+  const APP_VERSION_CODE = 46;
+  const APP_VERSION_NAME = '1.2.43';
 
   const state = {
     deviceKey: 'speaker',
