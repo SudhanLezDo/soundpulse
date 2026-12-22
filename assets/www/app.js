@@ -144,6 +144,237 @@ const Motion = (() => {
   return { exits, arrive, list, roll, bump, slide, slideStop, melt };
 })();
 
+/* ===== Accent colour: the same block in PricePulse and SoundPulse (keep them identical). =====
+ * A port of CricPulse's Accent.kt: a whole Material colour scheme from one colour. Every colour keeps its
+ * brightness (its Material tone), so text stays as readable in yellow as in blue. Only the hue and how
+ * colourful it is change. Settings: Dynamic colour (wallpaper, Android 12+), Accent colour (sheet), Vibrancy. */
+const Accent = (() => {
+  const KEY = 'pulse_accent_v1';
+  const MONO = '#808081';
+  const COMMON = [['Green', '#0B8A5F'], ['Teal', '#00897B'], ['Sky', '#0288D1'], ['Blue', '#3D5AFE'], ['Violet', '#7E57C2'], ['Magenta', '#C2185B'],
+    ['Red', '#D32F2F'], ['Orange', '#F4511E'], ['Gold', '#FFB300'], ['Lime', '#7CB342'], ['Slate', '#607D8B'], ['Mono', MONO]];
+  // which colour each token takes: n = background grey, v = quieter grey, s = soft accent, r = second hue
+  const RETONE = { '--bg-outer': 'n', '--bg-app': 'n', '--surface-low': 'n', '--surface': 'n', '--surface-high': 'n', '--bg-glass': 'n', '--text-primary': 'n',
+    '--text-secondary': 'v', '--text-muted': 'v', '--outline': 'v', '--outline-strong': 'v', '--secondary-container': 's', '--on-secondary-container': 's', '--tertiary': 'r' };
+  const PRIMARY = ['--primary', '--on-primary', '--primary-container', '--on-primary-container'];
+  let s = { dynamic: true, accent: null, vivid: 0.5 };
+  try { s = { ...s, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
+  let cfg = { brand: COMMON[0], replaces: 'Green', onChange: () => {} };
+  let choices = COMMON;
+  let wallpaper = null;
+  let ownOpen = false;
+  let bound = false;
+  const base = {};
+
+  // ---- colour maths (Oklab) ----
+  const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const gam = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+  function linear(l, a, b) {
+    const x = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3, y = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3, z = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    return [4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z, -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z, -0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z];
+  }
+  function oklab([r8, g8, b8]) {
+    const [r, g, b] = [r8, g8, b8].map((v) => lin(v / 255));
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * q, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * q];
+  }
+  const fits = (l, c, h) => linear(l, c * Math.cos(h), c * Math.sin(h)).every((v) => v >= -0.0015 && v <= 1.0015);
+  const luma = ([r, g, b]) => 0.2126 * lin(r / 255) + 0.7152 * lin(g / 255) + 0.0722 * lin(b / 255);
+  const toneOf = (rgb) => { const y = luma(rgb); return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y; };
+  /** The colour of hue [h] whose brightness is exactly tone [t] (0 black … 100 white); as colourful as [c] where the screen can show it. */
+  function tone(h, c, t) {
+    if (t <= 0.5) return [0, 0, 0];
+    if (t >= 99.5) return [255, 255, 255];
+    const want = t > 8 ? ((t + 16) / 116) ** 3 : t / 903.3;
+    let lo = 0, hi = 1, best = [0, 0, 0];
+    for (let i = 0; i < 18; i++) {
+      const l = (lo + hi) / 2;
+      let a = 0, b = c;
+      if (fits(l, c, h)) a = c; else for (let j = 0; j < 9; j++) { const m = (a + b) / 2; if (fits(l, m, h)) a = m; else b = m; }
+      best = linear(l, a * Math.cos(h), a * Math.sin(h)).map((v) => Math.round(gam(Math.min(1, Math.max(0, v))) * 255));
+      if (luma(best) < want) lo = l; else hi = l;
+    }
+    return best;
+  }
+  const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const hex = ([r, g, b]) => '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+  function parse(v) {
+    v = v.trim();
+    if (v[0] === '#') { if (v.length === 4) v = '#' + [...v.slice(1)].map((x) => x + x).join(''); return [...rgb(v.slice(0, 7)), 1]; }
+    const m = v.match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+    return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+  }
+  const css = (c, a) => (a < 1 ? `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${a})` : hex(c));
+  const hueOf = (h) => { const o = oklab(rgb(h)); return Math.atan2(o[2], o[1]); };
+  const degOf = (h) => ((hueOf(h) * 180) / Math.PI + 360) % 360;
+  const ofHue = (deg) => hex(tone((deg * Math.PI) / 180, 0.17, 52));
+
+  /** [vivid] 0..1: how colourful the whole scheme is; 0.5 is the calm default. */
+  function painter(h0, vivid) {
+    const o = oklab(rgb(h0)), h = Math.atan2(o[2], o[1]), strength = Math.hypot(o[1], o[2]);
+    const boost = 0.45 + vivid * 1.1;
+    let c = Math.min(0.17, Math.max(0.02, strength));
+    if (strength > 0.06) c = Math.max(c, 0.12);
+    c = Math.min(0.32, c * boost);
+    const mono = h0.toUpperCase() === MONO;
+    const monoTone = { 40: 10, 80: 96, 30: 25, 90: 88 };
+    return {
+      p: (t) => (mono ? tone(h, 0, monoTone[t] ?? t) : tone(h, c, t)),
+      s: (t) => tone(h, mono ? 0 : c * (0.3 + 0.25 * vivid), t),
+      r: (t) => tone(h + 1.05, mono ? 0 : c * 0.6, t),
+      n: (t) => tone(h, mono ? 0 : 0.008 * boost * boost, t),
+      v: (t) => tone(h, mono ? 0 : 0.016 * boost * boost, t),
+    };
+  }
+
+  // ---- applying it ----
+  const usingWallpaper = () => Boolean(s.dynamic && wallpaper);
+  const known = (h) => choices.find((c) => c[1] === (h || '').toUpperCase());
+  const root = () => document.documentElement;
+  function clear() { const st = root().style; [...PRIMARY, ...Object.keys(RETONE)].forEach((t) => st.removeProperty(t)); }
+  /** The app's own colours for this theme, read from styles.css once. */
+  function own() {
+    const key = root().getAttribute('data-theme') || 'dark';
+    if (base[key]) return base[key];
+    clear();
+    const cs = getComputedStyle(root());
+    const d = {};
+    Object.keys(RETONE).forEach((t) => { const v = cs.getPropertyValue(t); const c = v && parse(v); if (c) d[t] = c; });
+    return (base[key] = d);
+  }
+  function apply() {
+    const d = own();
+    clear();
+    const st = root().style;
+    const dark = root().getAttribute('data-theme') !== 'light';
+    if (usingWallpaper()) {
+      const w = wallpaper, k = dark ? 'dark' : 'light';
+      ['Primary', 'OnPrimary', 'PrimaryContainer', 'OnPrimaryContainer'].forEach((n, i) => { if (w[k + n]) st.setProperty(PRIMARY[i], w[k + n]); });
+    } else if (s.accent) {
+      const P = painter(s.accent, s.vivid);
+      const tones = dark ? [80, 20, 30, 90] : [40, 100, 90, 30];
+      PRIMARY.forEach((t, i) => st.setProperty(t, hex(P.p(tones[i]))));
+      Object.entries(d).forEach(([t, c]) => st.setProperty(t, css(P[RETONE[t]](toneOf(c)), c[3])));
+    }
+    sync();
+    cfg.onChange();
+  }
+  /** Saved and shown with the change of theme as a soft cross-fade. */
+  function commit(change) { Motion.melt(() => { change(); save(); apply(); }); }
+
+  // ---- Settings rows and the sheet ----
+  const $ = (id) => document.getElementById(id);
+  const name = () => (usingWallpaper() ? 'Wallpaper colours' : !s.accent ? cfg.brand[0] : known(s.accent)?.[0] || 'Your own colour');
+  function sync() {
+    $('dynamicColorRow')?.classList.toggle('hidden', !wallpaper);
+    const tog = $('dynamicColorToggle');
+    if (tog) tog.checked = Boolean(s.dynamic);
+    const label = $('accentName');
+    if (label && label.textContent !== name()) label.textContent = name();
+    const sheet = $('accentSheetBackdrop');
+    if (!sheet) return;
+    const used = !usingWallpaper();
+    const isOwn = used && s.accent && !known(s.accent);
+    sheet.querySelector('.accent-sub').classList.toggle('hidden', !wallpaper);
+    sheet.querySelectorAll('.accent-swatch').forEach((b) => {
+      const v = b.dataset.hex;
+      const on = v === 'own' ? Boolean(isOwn) : used && (s.accent ? s.accent.toUpperCase() === v : v === cfg.brand[1].toUpperCase());
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    const mono = (s.accent || '').toUpperCase() === MONO;
+    const vivid = sheet.querySelector('.accent-vivid');
+    vivid.classList.toggle('hidden', !used || mono);
+    const range = vivid.querySelector('input');
+    if (!range.matches(':active')) range.value = s.vivid;
+    vivid.querySelector('.accent-word').textContent = s.vivid < 0.35 ? 'Calm' : s.vivid > 0.7 ? 'Vivid' : 'Balanced';
+    const a = s.accent || cfg.brand[1];
+    const loud = hex(painter(a, 1).p(40));
+    vivid.querySelector('.accent-track').style.background = `linear-gradient(90deg, color-mix(in srgb, ${a} 25%, #808080), ${a}, ${loud})`;
+    const ownBox = sheet.querySelector('.accent-own');
+    ownBox.classList.toggle('hidden', !(ownOpen || isOwn) || !used);
+    if (s.accent && isOwn) { const hr = ownBox.querySelector('input'); if (!hr.matches(':active')) hr.value = Math.round(degOf(s.accent)); }
+    ownBox.style.setProperty('--accent-thumb', ofHue(Number(ownBox.querySelector('input').value)));
+  }
+
+  function buildSheet() {
+    const anchor = document.querySelector('.sheet-backdrop');
+    if (!anchor || $('accentSheetBackdrop')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'sheet-backdrop hidden';
+    wrap.id = 'accentSheetBackdrop';
+    const rainbow = Array.from({ length: 13 }, (_, i) => ofHue(i * 30)).join(', ');
+    wrap.innerHTML = `
+      <div class="bottom-sheet accent-sheet" role="dialog" aria-modal="true" aria-labelledby="accentSheetTitle">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header"><h2 id="accentSheetTitle">Accent colour</h2></div>
+        <div class="sheet-body">
+          <p class="accent-sub">Pick one to use it instead of the wallpaper’s colours</p>
+          <div class="accent-swatches" role="radiogroup" aria-label="Accent colour">
+            ${choices.map(([n, h]) => `<button type="button" class="accent-swatch" role="radio" data-hex="${h.toUpperCase()}" aria-label="${n}" style="background:${h === MONO ? 'linear-gradient(135deg, #000 50%, #fff 50%)' : h}"></button>`).join('')}
+            <button type="button" class="accent-swatch" role="radio" data-hex="own" aria-label="Your own colour" style="background:conic-gradient(${rainbow})"></button>
+          </div>
+          <div class="accent-vivid">
+            <div class="accent-head"><span>Vibrancy</span><span class="accent-word">Balanced</span></div>
+            <div class="accent-slide"><div class="accent-track"></div><input type="range" min="0" max="1" step="0.01" aria-label="Vibrancy" /></div>
+          </div>
+          <div class="accent-own hidden">
+            <div class="accent-head"><span>Your own colour</span></div>
+            <div class="accent-slide"><div class="accent-track" style="background:linear-gradient(90deg, ${rainbow})"></div><input type="range" min="0" max="360" step="1" value="${Math.round(degOf(s.accent || cfg.brand[1]))}" aria-label="Hue of your own colour" /></div>
+          </div>
+          <div class="accent-done"><button type="button" class="btn btn-primary">Done</button></div>
+        </div>
+      </div>`;
+    anchor.parentNode.insertBefore(wrap, anchor);
+    const close = () => { save(); wrap.classList.add('hidden'); };
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+    wrap.querySelector('.accent-done button').addEventListener('click', close);
+    wrap.querySelectorAll('.accent-swatch').forEach((b) => b.addEventListener('click', () => {
+      const v = b.dataset.hex;
+      if (v === 'own') {
+        ownOpen = true;
+        commit(() => { s.dynamic = false; s.accent = ofHue(Number(wrap.querySelector('.accent-own input').value)); });
+      } else {
+        ownOpen = false;
+        // the app's own colour brings back its own look exactly
+        commit(() => { s.dynamic = false; if (v === cfg.brand[1].toUpperCase()) { s.accent = null; s.vivid = 0.5; } else s.accent = v; });
+      }
+      Motion.bump(b, 0, 0.18);
+    }));
+    // sliders: the app follows the finger, and the choice is saved when it lifts
+    const vivid = wrap.querySelector('.accent-vivid input');
+    vivid.addEventListener('input', () => { s.dynamic = false; s.vivid = Number(vivid.value); if (!s.accent) s.accent = cfg.brand[1]; apply(); });
+    vivid.addEventListener('change', save);
+    const hue = wrap.querySelector('.accent-own input');
+    hue.addEventListener('input', () => { s.dynamic = false; s.accent = ofHue(Number(hue.value)); apply(); });
+    hue.addEventListener('change', save);
+  }
+
+  /** brand: [name, '#hex'] of the app's own colour, shown first; replaces: the colour from the list it stands in for. */
+  function init(options) {
+    cfg = { ...cfg, ...options };
+    choices = [cfg.brand, ...COMMON.filter((c) => c[0] !== cfg.replaces)].map(([n, h]) => [n, h.toUpperCase()]);
+    buildSheet();
+    if (bound) { sync(); return; } // safe to call again
+    bound = true;
+    $('dynamicColorToggle')?.addEventListener('change', (e) => commit(() => { s.dynamic = e.target.checked; }));
+    const row = $('accentRow');
+    const open = () => { sync(); $('accentSheetBackdrop')?.classList.remove('hidden'); };
+    row?.addEventListener('click', open);
+    row?.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    sync();
+  }
+  /** Android 12+ wallpaper colours from MainActivity. */
+  function setWallpaper(p) { wallpaper = p && typeof p === 'object' ? p : null; apply(); }
+  const isOpen = () => !$('accentSheetBackdrop')?.classList.contains('hidden');
+  const closeSheet = () => { save(); $('accentSheetBackdrop')?.classList.add('hidden'); };
+
+  return { init, apply, setWallpaper, isOpen, closeSheet };
+})();
+
 (() => {
   const $ = (id) => document.getElementById(id);
   const THEME_KEY = 'soundpulse_theme_v1';
@@ -169,8 +400,8 @@ const Motion = (() => {
       navigator.vibrate(type === 'tick' ? 3 : 6);
     }
   }
-  const APP_VERSION_CODE = 46;
-  const APP_VERSION_NAME = '1.2.43';
+  const APP_VERSION_CODE = 47;
+  const APP_VERSION_NAME = '1.2.44';
 
   const state = {
     deviceKey: 'speaker',
@@ -203,14 +434,7 @@ const Motion = (() => {
     const resolved = (base === 'dark' && state.amoled) ? 'amoled' : base;
     document.documentElement.setAttribute('data-theme', resolved);
 
-    if (dynamicPalette) {
-      const isDarkLike = resolved === 'dark' || resolved === 'amoled';
-      const r = document.documentElement.style;
-      r.setProperty('--primary', isDarkLike ? dynamicPalette.darkPrimary : dynamicPalette.lightPrimary);
-      r.setProperty('--on-primary', isDarkLike ? dynamicPalette.darkOnPrimary : dynamicPalette.lightOnPrimary);
-      r.setProperty('--primary-container', isDarkLike ? dynamicPalette.darkPrimaryContainer : dynamicPalette.lightPrimaryContainer);
-      r.setProperty('--on-primary-container', isDarkLike ? dynamicPalette.darkOnPrimaryContainer : dynamicPalette.lightOnPrimaryContainer);
-    }
+    Accent.apply(); // wallpaper colours, the chosen accent, or the app's own
 
     const isDarkLike = resolved === 'dark' || resolved === 'amoled';
     window.SoundBridge?.setTheme?.(isDarkLike, resolved === 'amoled');
@@ -238,7 +462,7 @@ const Motion = (() => {
 
   window.applyDynamicColors = (p) => {
     dynamicPalette = p;
-    applyTheme(state.theme);
+    Accent.setWallpaper(p);
   requestAnimationFrame(() => updateEdgeBlur($(`view-${activeTab}`)));
   window.addEventListener('resize', () => updateEdgeBlur($(`view-${activeTab}`)));
   };
@@ -736,6 +960,7 @@ const Motion = (() => {
   if (window.SoundBridge?.isSystemDark) {
     systemDark = Boolean(window.SoundBridge.isSystemDark());
   }
+  Accent.init({ brand: ['Mint', '#059669'], replaces: 'Green' });
   applyTheme(state.theme);
   requestAnimationFrame(() => updateEdgeBlur($(`view-${activeTab}`)));
   window.addEventListener('resize', () => updateEdgeBlur($(`view-${activeTab}`)));
@@ -827,6 +1052,14 @@ const Motion = (() => {
   $('closeUpdateSheetBtn')?.addEventListener('click', () => updateSheet?.classList.add('hidden'));
   $('laterUpdateBtn')?.addEventListener('click', () => updateSheet?.classList.add('hidden'));
   updateSheet?.addEventListener('click', (e) => { if (e.target === updateSheet) updateSheet.classList.add('hidden'); });
+
+  // Android back closes an open sheet first (MainActivity asks before leaving the app)
+  window.handleAndroidBack = () => {
+    if (Accent.isOpen()) { Accent.closeSheet(); return true; }
+    if (!$('deleteProfileBackdrop')?.classList.contains('hidden')) { closeDeleteModal(); return true; }
+    if (updateSheet && !updateSheet.classList.contains('hidden')) { updateSheet.classList.add('hidden'); return true; }
+    return false;
+  };
   $('installUpdateBtn')?.addEventListener('click', () => {
     if (!pendingUpdateUrl) return;
     if (window.SoundBridge?.downloadAndInstallUpdate) {

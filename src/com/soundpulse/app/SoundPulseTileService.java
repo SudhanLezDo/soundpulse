@@ -53,7 +53,8 @@ public class SoundPulseTileService extends TileService {
             );
 
             // Engine already running: apply in place (no service start from the background).
-            if (!AudioEngineService.reapplyIfRunning() && turnOn && !startEngine()) {
+            boolean applied = turnOn ? AudioEngineService.repairIfRunning() : AudioEngineService.reapplyIfRunning();
+            if (!applied && turnOn && !startEngine()) {
                 openApp();
             }
             notifyApp();

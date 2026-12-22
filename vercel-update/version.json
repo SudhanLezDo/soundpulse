@@ -1,6 +1,6 @@
 {
-  "versionCode": 46,
-  "versionName": "1.2.43",
-  "notes": "Pulse Player can now share your booster: its volume above 100 % moves SoundPulse's boost, so the two apps never make it louder twice.",
+  "versionCode": 47,
+  "versionName": "1.2.44",
+  "notes": "SoundPulse now fixes itself when the balance stops working, so no more force stop. New Accent colour: tap it in Settings for colours, Mono, any colour you like and Vibrancy. Back closes pop-ups first.",
   "apkUrl": "https://soundpulse-updates.vercel.app/SoundPulse.apk"
 }

@@ -25,9 +25,11 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -55,6 +57,19 @@ public class AudioEngineService extends Service {
         return true;
     }
 
+    /**
+     * Fixes what used to need a force stop, without stopping the sound: effects that died or lost
+     * control are made again, and music-app sessions that may have ended without saying so are
+     * forgotten. For opening the app, headphones connecting and the tile turning SoundPulse on;
+     * never for slider moves (rebuilding mid-song brought back the cracks).
+     */
+    public static boolean repairIfRunning() {
+        final AudioEngineService s = instance;
+        if (s == null || !isRunning) return false;
+        s.mainHandler.post(s::repair);
+        return true;
+    }
+
     static void refreshTile(Context ctx) {
         try {
             android.service.quicksettings.TileService.requestListeningState(
@@ -75,6 +90,7 @@ public class AudioEngineService extends Service {
         float curLeftDb = 0f;          // gain currently applied (ramps toward target)
         float curRightDb = 0f;
         int curMb = 0;
+        long openedAt = 0L;            // when a music app announced this session (elapsedRealtime)
     }
 
     // Wavelet-style engine: effects are attached ONCE per session and then only their
@@ -93,6 +109,8 @@ public class AudioEngineService extends Service {
     private BroadcastReceiver sessionReceiver;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private int lastPlaybackCount = 0;
+    private long runStartedAt = 0L;    // when playback last started after a stop (elapsedRealtime)
+    private final Runnable repairTask = this::repair;
     private volatile boolean videoMixMode = false;
     private boolean pendingVideoMode = false;
     private boolean videoModePending = false;
@@ -331,6 +349,10 @@ public class AudioEngineService extends Service {
                 @Override
                 public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
                     syncActiveDeviceAndApply();
+                    // Headphones just connected: start clean, as a force stop did. The delay also lets
+                    // a Bluetooth headset report its real name, so its own profile is found.
+                    mainHandler.removeCallbacks(repairTask);
+                    mainHandler.postDelayed(repairTask, 1500L);
                 }
 
                 @Override
@@ -367,9 +389,12 @@ public class AudioEngineService extends Service {
                         videoMixMode = false;
                         releaseSessionEffects(sessionMap.get(0));
                     }
-                    if (!sessionMap.containsKey(sessionId)) {
-                        sessionMap.put(sessionId, new SessionEffects());
+                    SessionEffects known = sessionMap.get(sessionId);
+                    if (known == null) {
+                        known = new SessionEffects();
+                        sessionMap.put(sessionId, known);
                     }
+                    known.openedAt = SystemClock.elapsedRealtime();
                     syncActiveDeviceAndApply();
                 } else if (AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION.equals(action)) {
                     SessionEffects se = sessionMap.remove(sessionId);
@@ -656,9 +681,13 @@ public class AudioEngineService extends Service {
                 mainHandler.removeCallbacks(videoModeCommitTask);
                 videoModePending = false;
             }
-            // Playback (re)started: make sure effects exist. This only creates
-            // missing effects / updates params; it never toggles live ones.
-            if (lastPlaybackCount == 0 && !immediate) reapplyFromProfile();
+            if (lastPlaybackCount == 0) runStartedAt = SystemClock.elapsedRealtime();
+            // Playback (re)started: make sure effects exist and still work (another app or an
+            // audio-server restart can take them over). Live, working effects are not touched.
+            if (lastPlaybackCount == 0 && !immediate) {
+                dropDeadEffects();
+                reapplyFromProfile();
+            }
         } else {
             mainHandler.removeCallbacks(videoModeCommitTask);
             videoModePending = false;
@@ -671,6 +700,48 @@ public class AudioEngineService extends Service {
             if (sid != null && sid > 0) return true;
         }
         return false;
+    }
+
+    /** An effect still does its job only while it has control of the sound; a dead one throws. */
+    private static boolean works(AudioEffect e) {
+        try {
+            return e.hasControl();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Lets go of effects that lost control or died, so the next apply makes fresh ones (they fade in). */
+    private void dropDeadEffects() {
+        for (SessionEffects se : sessionMap.values()) {
+            if (se == null) continue;
+            if (se.dp != null && !works(se.dp)) releaseDp(se);
+            if (se.le != null && !works(se.le)) releaseLe(se);
+        }
+    }
+
+    private void repair() {
+        if (!isRunning) return;
+        boolean playing = lastPlaybackCount > 0;
+        Iterator<Map.Entry<Integer, SessionEffects>> it = sessionMap.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<Integer, SessionEffects> e = it.next();
+            if (e.getKey() == null || e.getKey() <= 0) continue;
+            SessionEffects se = e.getValue();
+            // Announced before the current playback began (5 s grace): its app may have closed or
+            // been swiped away without saying so, which kept Video mode off until a force stop.
+            if (!playing || se == null || se.openedAt < runStartedAt - 5000L) {
+                releaseSessionEffects(se);
+                it.remove();
+            }
+        }
+        dropDeadEffects();
+        if (audioManager != null) {
+            try {
+                evaluatePlayback(audioManager.getActivePlaybackConfigurations(), true);
+            } catch (Throwable ignored) {}
+        }
+        syncActiveDeviceAndApply();
     }
 
     private static void releaseDp(SessionEffects se) {
@@ -730,6 +801,7 @@ public class AudioEngineService extends Service {
         }
         mainHandler.removeCallbacks(rampTask);
         mainHandler.removeCallbacks(videoModeCommitTask);
+        mainHandler.removeCallbacks(repairTask);
         if (sessionReceiver != null) {
             try { unregisterReceiver(sessionReceiver); } catch (Throwable ignored) {}
         }

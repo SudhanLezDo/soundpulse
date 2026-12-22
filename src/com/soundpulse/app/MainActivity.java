@@ -134,10 +134,25 @@ public class MainActivity extends Activity {
         ));
     }
 
+    /** Back closes an open sheet first; only then does it leave the app. */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (webView == null || !pageLoaded) {
+            super.onBackPressed();
+            return;
+        }
+        webView.evaluateJavascript("(function(){ return window.handleAndroidBack ? window.handleAndroidBack() : false; })()", value -> {
+            if (!"true".equals(value)) MainActivity.super.onBackPressed();
+        });
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         pushMediaVolumeToWeb();
+        // Opening the app repairs the engine if it got stuck (no more force stop needed).
+        AudioEngineService.repairIfRunning();
         // Pick up changes made from the Quick Settings tile or the notification while we were away.
         if (pageLoaded && webView != null) {
             webView.evaluateJavascript("if (window.onAudioDeviceChanged) window.onAudioDeviceChanged();", null);
