@@ -400,8 +400,8 @@ const Accent = (() => {
       navigator.vibrate(type === 'tick' ? 3 : 6);
     }
   }
-  const APP_VERSION_CODE = 47;
-  const APP_VERSION_NAME = '1.2.44';
+  const APP_VERSION_CODE = 48;
+  const APP_VERSION_NAME = '1.2.45';
 
   const state = {
     deviceKey: 'speaker',

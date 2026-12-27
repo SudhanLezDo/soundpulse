@@ -1,6 +1,6 @@
 {
-  "versionCode": 47,
-  "versionName": "1.2.44",
-  "notes": "SoundPulse now fixes itself when the balance stops working, so no more force stop. New Accent colour: tap it in Settings for colours, Mono, any colour you like and Vibrancy. Back closes pop-ups first.",
+  "versionCode": 48,
+  "versionName": "1.2.45",
+  "notes": "Fewer permissions: the old Bluetooth permission is only asked on Android 11 and older. Nothing else changes.",
   "apkUrl": "https://soundpulse-updates.vercel.app/SoundPulse.apk"
 }
